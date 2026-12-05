@@ -2,11 +2,13 @@ import { prisma } from "@/lib/db";
 import { getIngestToken } from "@/lib/alerts";
 import AlertsFeed from "./AlertsFeed";
 import { requireUser } from "@/lib/auth";
+import { roleAtLeast } from "@/lib/auth-core";
+import { appUrl, demoToolsEnabled } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
 export default async function AlertsPage() {
-  await requireUser();
+  const me = await requireUser();
   const [alerts, token] = await Promise.all([
     prisma.alert.findMany({
       include: { service: true, incident: true },
@@ -18,7 +20,10 @@ export default async function AlertsPage() {
 
   return (
     <AlertsFeed
-      token={token}
+      token={me.role === "admin" ? token : ""}
+      origin={appUrl() ?? ""}
+      demoTools={demoToolsEnabled()}
+      canAct={roleAtLeast(me.role, "responder")}
       alerts={alerts.map((a) => ({
         id: a.id,
         title: a.title,

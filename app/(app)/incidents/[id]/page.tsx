@@ -11,11 +11,14 @@ import PagesPanel from "./PagesPanel";
 import ActionItemsPanel from "./ActionItemsPanel";
 import ChecklistPanel from "./ChecklistPanel";
 import { requireUser } from "@/lib/auth";
+import { roleAtLeast } from "@/lib/auth-core";
+import LocalTime from "@/components/LocalTime";
 
 export const dynamic = "force-dynamic";
 
 export default async function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const me = await requireUser();
+  const canEdit = roleAtLeast(me.role, "responder");
   const { id } = await params;
   const incident = await prisma.incident.findUnique({
     where: { id },
@@ -33,7 +36,14 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   });
   if (!incident) notFound();
 
-  const users = await prisma.user.findMany({ orderBy: { name: "asc" } });
+  const [users, services] = await Promise.all([
+    prisma.user.findMany({
+      where: { active: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, avatarColor: true },
+    }),
+    prisma.service.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
   const runbooks = incident.serviceId
     ? await prisma.runbook.findMany({
         where: { serviceId: incident.serviceId },
@@ -78,21 +88,33 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         </div>
       </header>
 
-      <IncidentControls incident={{ id: incident.id, status: incident.status, severity: incident.severity }} />
+      <IncidentControls
+        incident={{
+          id: incident.id,
+          status: incident.status,
+          severity: incident.severity,
+          title: incident.title,
+          summary: incident.summary ?? "",
+          visibility: incident.visibility,
+          serviceId: incident.serviceId ?? "",
+        }}
+        services={services}
+        canEdit={canEdit}
+      />
 
       <div className="grid grid-cols-3 gap-6">
         <div className="col-span-2 space-y-6">
-          <UpdatesPanel incidentId={incident.id} updates={incident.statusUpdates} disabled={resolved} />
-          <Timeline incidentId={incident.id} events={incident.events} disabled={resolved} />
+          <UpdatesPanel incidentId={incident.id} updates={incident.statusUpdates} disabled={resolved || !canEdit} />
+          <Timeline incidentId={incident.id} events={incident.events} disabled={resolved || !canEdit} />
         </div>
         <div className="space-y-6">
-          <ChecklistPanel items={incident.checklist} disabled={resolved} />
+          <ChecklistPanel items={incident.checklist} disabled={resolved || !canEdit} />
           <RolesPanel
             incidentId={incident.id}
             roles={incident.roles}
             users={users}
             roleDefs={INCIDENT_ROLES}
-            disabled={resolved}
+            disabled={resolved || !canEdit}
           />
           {runbooks.length > 0 && (
             <section className="card p-4">
@@ -110,7 +132,13 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
               </ul>
             </section>
           )}
-          <PagesPanel pages={incident.pages} disabled={resolved} />
+          <PagesPanel
+            incidentId={incident.id}
+            pages={incident.pages}
+            users={users}
+            disabled={resolved}
+            canEdit={canEdit}
+          />
           <ActionItemsPanel incidentId={incident.id} items={incident.actionItems} users={users} />
 
           {/* key timestamps */}
@@ -124,9 +152,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
             ].map(([label, ts]) => (
               <div key={label as string} className="flex justify-between">
                 <span className="text-dim">{label as string}</span>
-                <span className="font-mono text-xs" suppressHydrationWarning>
-                  {ts ? new Date(ts as Date).toLocaleString() : "—"}
-                </span>
+                <span className="font-mono text-xs">{ts ? <LocalTime date={ts as Date} /> : "—"}</span>
               </div>
             ))}
           </section>

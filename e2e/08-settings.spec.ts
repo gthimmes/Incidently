@@ -7,7 +7,7 @@ test.describe("settings", () => {
     await expect(page.getByText("Jira Cloud")).toBeVisible();
     await expect(page.getByText("Mock mode", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("SMS & Voice — Twilio")).toBeVisible();
-    await expect(page.getByText("Simulation mode", { exact: true })).toBeVisible();
+    await expect(page.getByText("Simulation mode", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("TWILIO_ACCOUNT_SID")).toBeVisible();
   });
 

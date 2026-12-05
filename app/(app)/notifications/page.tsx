@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { Avatar, TimeAgo } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { smtpConfigured, twilioConfigured } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,8 @@ export default async function NotificationsPage() {
     include: { user: true, incident: true },
   });
 
-  const twilioLive = Boolean(process.env.TWILIO_ACCOUNT_SID);
+  const twilioLive = twilioConfigured();
+  const emailLive = smtpConfigured();
 
   return (
     <div className="space-y-5 animate-in max-w-4xl">
@@ -40,12 +42,15 @@ export default async function NotificationsPage() {
         <span className="text-lg">{twilioLive ? "🟢" : "🟡"}</span>
         <div>
           {twilioLive ? (
-            <p><span className="font-semibold text-green-400">Live mode.</span> SMS and voice are delivered via Twilio.</p>
+            <p>
+              <span className="font-semibold text-green-400">Live mode.</span> SMS and voice are delivered via Twilio
+              {emailLive ? ", email via SMTP." : "; email is still simulated (SMTP is not configured)."}
+            </p>
           ) : (
             <>
               <p className="font-semibold text-yellow-400">Simulation mode — zero cost.</p>
               <p className="text-dim text-xs mt-0.5">
-                Every message below shows exactly what would be sent. Set{" "}
+                Every message below shows exactly what would be sent{emailLive ? " (email is live via SMTP)" : ""}. Set{" "}
                 <code className="font-mono bg-elevated px-1 rounded">TWILIO_ACCOUNT_SID</code>,{" "}
                 <code className="font-mono bg-elevated px-1 rounded">TWILIO_AUTH_TOKEN</code> and{" "}
                 <code className="font-mono bg-elevated px-1 rounded">TWILIO_FROM_NUMBER</code> to go live —
@@ -92,7 +97,8 @@ export default async function NotificationsPage() {
                     <TimeAgo date={n.createdAt} />
                   </span>
                 </div>
-                <p className="text-sm text-ink/85 leading-snug">{n.body}</p>
+                <p className="text-sm text-ink/85 leading-snug whitespace-pre-line">{n.body}</p>
+                {n.error && <p className="text-xs text-red-400 mt-1">Delivery failed: {n.error}</p>}
                 {n.incident && (
                   <Link href={`/incidents/${n.incidentId}`} className="text-xs text-accent hover:underline font-mono">
                     INC-{n.incident.number}

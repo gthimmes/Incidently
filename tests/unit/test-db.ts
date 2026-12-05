@@ -1,31 +1,44 @@
 /**
  * Isolated-database harness for unit tests.
  *
- * Clones the schema from prisma/dev.db into a per-suite SQLite file and
- * points lib/db at it via DATABASE_URL *before* the lib modules load.
- * Call from beforeAll; every suite gets its own file so Windows file
- * locks from a previous suite can't collide.
+ * Builds a fresh SQLite file per suite from the checked-in migrations
+ * (prisma/migrations) and points lib/db at it via DATABASE_URL *before* the
+ * lib modules load. Nothing depends on your dev database, and the files
+ * live in the OS temp directory.
  */
 import fs from "fs";
+import os from "os";
 import path from "path";
+import Database from "better-sqlite3";
+
+const MIGRATIONS = path.resolve(__dirname, "../../prisma/migrations");
 
 export function testDbPath(suite: string): string {
-  return path.resolve(__dirname, `../../prisma/test-${suite}-${process.pid}.db`);
+  return path.join(os.tmpdir(), `incidently-test-${suite}-${process.pid}.db`);
 }
 
 export function initTestDb(suite: string): string {
-  const src = path.resolve(__dirname, "../../prisma/dev.db");
   const dest = testDbPath(suite);
-  fs.copyFileSync(src, dest);
+  cleanupTestDb(dest);
+  const db = new Database(dest);
+  const dirs = fs
+    .readdirSync(MIGRATIONS, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+  for (const dir of dirs) db.exec(fs.readFileSync(path.join(MIGRATIONS, dir, "migration.sql"), "utf8"));
+  db.close();
   process.env.DATABASE_URL = `file:${dest.replace(/\\/g, "/")}`;
   return dest;
 }
 
 export function cleanupTestDb(dest: string): void {
-  try {
-    fs.unlinkSync(dest);
-  } catch {
-    /* windows may still hold the handle; test dbs are gitignored */
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    try {
+      fs.unlinkSync(dest + suffix);
+    } catch {
+      /* not there, or windows still holds the handle; temp files either way */
+    }
   }
 }
 

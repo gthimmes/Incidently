@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* never scan database files or test output for class names */
+@source not "../prisma";
+@source not "../data";
+@source not "../test-results";
 
 :root {
   --bg: #0a0f1a;

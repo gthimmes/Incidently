@@ -30,7 +30,19 @@ const STATUS: Record<string, { label: string; color: string }> = {
   resolved: { label: "Resolved", color: "#64748b" },
 };
 
-export default function AlertsFeed({ alerts, token }: { alerts: AlertRow[]; token: string }) {
+export default function AlertsFeed({
+  alerts,
+  token,
+  origin,
+  demoTools,
+  canAct,
+}: {
+  alerts: AlertRow[];
+  token: string; // empty unless the viewer is an admin
+  origin: string;
+  demoTools: boolean;
+  canAct: boolean;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
@@ -71,8 +83,8 @@ export default function AlertsFeed({ alerts, token }: { alerts: AlertRow[]; toke
   const open = alerts.filter((a) => a.status !== "resolved");
   const resolved = alerts.filter((a) => a.status === "resolved");
 
-  const curl = `curl -X POST http://localhost:3000/api/ingest \\
-  -H "Authorization: Bearer ${token}" \\
+  const curl = `curl -X POST ${origin || "https://<your-incidently-host>"}/api/ingest \\
+  -H "Authorization: Bearer ${token || "<ingest token — ask an admin, or see Settings>"}" \\
   -H "Content-Type: application/json" \\
   -d '{"title":"Checkout error rate above 5%","severity":"critical","service":"payments","dedup_key":"checkout-5xx","source":"datadog"}'`;
 
@@ -89,12 +101,16 @@ export default function AlertsFeed({ alerts, token }: { alerts: AlertRow[]; toke
           <button className="btn btn-ghost" onClick={() => setShowSetup(!showSetup)}>
             {showSetup ? "Hide setup" : "Webhook setup"}
           </button>
-          <button className="btn btn-ghost" disabled={busy} onClick={() => fireTest("warning")}>
-            🟡 Test warning
-          </button>
-          <button className="btn btn-danger" disabled={busy} onClick={() => fireTest("critical")}>
-            🔴 Test critical
-          </button>
+          {demoTools && canAct && (
+            <>
+              <button className="btn btn-ghost" disabled={busy} onClick={() => fireTest("warning")}>
+                🟡 Test warning
+              </button>
+              <button className="btn btn-danger" disabled={busy} onClick={() => fireTest("critical")}>
+                🔴 Test critical
+              </button>
+            </>
+          )}
         </div>
       </header>
 

@@ -7,7 +7,7 @@ const ROUTE_HELP: Array<{ pattern: RegExp; articles: string[] }> = [
   { pattern: /^\/incidents\/[^/]+/, articles: ["incident-room", "response-roles", "status-updates", "resolving-incidents"] },
   { pattern: /^\/incidents/, articles: ["declare-incident", "incident-room", "severity-levels"] },
   { pattern: /^\/alerts/, articles: ["alerts-feed", "alert-ingestion", "promotion-rules"] },
-  { pattern: /^\/oncall/, articles: ["oncall-overview", "escalation-policies", "oncall-overrides"] },
+  { pattern: /^\/oncall/, articles: ["oncall-overview", "escalation-policies", "oncall-overrides", "acknowledging-pages"] },
   { pattern: /^\/notifications/, articles: ["notifications-feed", "notification-channels"] },
   { pattern: /^\/postmortems/, articles: ["postmortem-basics", "remediations-board"] },
   { pattern: /^\/remediations/, articles: ["remediations-board", "jira-integration"] },
@@ -15,7 +15,9 @@ const ROUTE_HELP: Array<{ pattern: RegExp; articles: string[] }> = [
   { pattern: /^\/services/, articles: ["services-catalog", "maintenance-windows", "promotion-rules"] },
   { pattern: /^\/analytics/, articles: ["analytics-guide"] },
   { pattern: /^\/status/, articles: ["status-page", "status-updates", "maintenance-windows"] },
-  { pattern: /^\/settings/, articles: ["api-keys", "jira-integration", "outbound-webhooks", "notification-channels"] },
+  { pattern: /^\/settings/, articles: ["system-readiness", "notification-channels", "jira-integration", "outbound-webhooks", "api-keys"] },
+  { pattern: /^\/team/, articles: ["team-and-roles", "signing-in", "oncall-overview"] },
+  { pattern: /^\/profile/, articles: ["your-profile", "notification-channels", "acknowledging-pages"] },
 ];
 
 export function helpArticlesFor(pathname: string): string[] {

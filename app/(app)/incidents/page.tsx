@@ -10,7 +10,7 @@ export default async function IncidentsPage({
 }: {
   searchParams: Promise<{ filter?: string }>;
 }) {
-  await requireUser();
+  const me = await requireUser();
   const { filter } = await searchParams;
   const where =
     filter === "open"
@@ -42,7 +42,9 @@ export default async function IncidentsPage({
           <a href="/api/export/incidents" className="btn btn-ghost" download>
             ⬇ Export CSV
           </a>
-          <Link href="/incidents/declare" className="btn btn-danger">Declare Incident</Link>
+          {me.role !== "observer" && (
+            <Link href="/incidents/declare" className="btn btn-danger">Declare Incident</Link>
+          )}
         </div>
       </header>
 

@@ -13,7 +13,7 @@ function fmtMinutes(mins: number | null): string {
 }
 
 export default async function Dashboard() {
-  await requireUser();
+  const me = await requireUser();
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 3600_000);
 
   const [openIncidents, resolved30d, services, schedules, recentEvents] = await Promise.all([
@@ -56,7 +56,9 @@ export default async function Dashboard() {
           <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-dim text-sm mt-0.5">The pulse of your operations, right now.</p>
         </div>
-        <Link href="/incidents/declare" className="btn btn-danger">Declare Incident</Link>
+        {me.role !== "observer" && (
+          <Link href="/incidents/declare" className="btn btn-danger">Declare Incident</Link>
+        )}
       </header>
 
       {/* stat tiles */}

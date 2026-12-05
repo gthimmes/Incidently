@@ -6,6 +6,8 @@ import { ServiceStatusBadge } from "@/components/ui";
 import MaintenancePanel from "./MaintenancePanel";
 import SloBar from "./SloBar";
 import { requireUser } from "@/lib/auth";
+import { roleAtLeast } from "@/lib/auth-core";
+import ServiceEditor from "./ServiceEditor";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +18,9 @@ const TIER_LABELS: Record<number, { label: string; color: string }> = {
 };
 
 export default async function ServicesPage() {
-  await requireUser();
+  const me = await requireUser();
+  const isAdmin = me.role === "admin";
+  const canEdit = roleAtLeast(me.role, "responder");
   const services = await prisma.service.findMany({
     include: {
       escalationPolicy: true,
@@ -26,19 +30,29 @@ export default async function ServicesPage() {
     orderBy: [{ tier: "asc" }, { name: "asc" }],
   });
   const windows = await upcomingWindows();
+  const policies = await prisma.escalationPolicy.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   const slos = await sloStatusForServices(services.map((s) => s.id));
   const now = Date.now();
 
   return (
     <div className="space-y-5 animate-in">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight">Services</h1>
-        <p className="text-dim text-sm mt-0.5">
-          The service catalog — each service maps to an escalation policy so declaring an incident pages the right team instantly.
-        </p>
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Services</h1>
+          <p className="text-dim text-sm mt-0.5">
+            The service catalog — each service maps to an escalation policy so declaring an incident pages the right team instantly.
+          </p>
+        </div>
+        {isAdmin && <ServiceEditor policies={policies} />}
       </header>
 
-      <MaintenancePanel
+      {services.length === 0 && (
+        <div className="card p-8 text-center text-dim text-sm">
+          No services yet. {isAdmin ? "Add the systems your team is responsible for." : "Ask an admin to add them."}
+        </div>
+      )}
+
+      {canEdit && services.length > 0 && <MaintenancePanel
         services={services.map((s) => ({ id: s.id, name: s.name }))}
         windows={windows.map((w) => ({
           id: w.id,
@@ -48,7 +62,7 @@ export default async function ServicesPage() {
           serviceName: w.service.name,
           active: w.startsAt.getTime() <= now && w.endsAt.getTime() > now,
         }))}
-      />
+      />}
 
       <div className="grid grid-cols-2 gap-5">
         {services.map((s) => {
@@ -67,11 +81,15 @@ export default async function ServicesPage() {
                 >
                   {tier.label}
                 </span>
-                {s.escalationPolicy && (
+                {s.escalationPolicy ? (
                   <span className="text-dim">
                     Escalation: <Link href="/oncall" className="text-accent hover:underline">{s.escalationPolicy.name}</Link>
                   </span>
+                ) : (
+                  <span className="text-yellow-400">No escalation policy — the default applies</span>
                 )}
+                {s.ownerTeam && <span className="text-dim">Owner: {s.ownerTeam}</span>}
+                <span className="text-dim font-mono">{s.slug}</span>
               </div>
               <div className="flex items-center gap-4 text-sm pt-1 border-t border-line">
                 <span className={s.incidents.length ? "text-red-400 font-medium" : "text-dim"}>
@@ -99,6 +117,22 @@ export default async function ServicesPage() {
                     : null
                 }
               />
+              {isAdmin && (
+                <div className="pt-3 border-t border-line">
+                  <ServiceEditor
+                    policies={policies}
+                    service={{
+                      id: s.id,
+                      name: s.name,
+                      slug: s.slug,
+                      description: s.description ?? "",
+                      ownerTeam: s.ownerTeam ?? "",
+                      tier: s.tier,
+                      escalationPolicyId: s.escalationPolicyId ?? "",
+                    }}
+                  />
+                </div>
+              )}
             </div>
           );
         })}

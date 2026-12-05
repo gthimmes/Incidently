@@ -44,7 +44,7 @@ export const helpContent: HelpContent = {
       id: "admin",
       title: "Settings & integrations",
       icon: "⚙️",
-      description: "Notifications, Jira, API keys, and outbound webhooks.",
+      description: "Sign-in, team and roles, readiness, Jira, API keys, and webhooks.",
     },
   ],
   articles: [
@@ -109,19 +109,22 @@ The command palette searches incidents, services, and runbooks in one box — fa
       category: "incidents",
       featured: true,
       tags: ["declare", "sev1", "severity", "page"],
-      body: `Click the red **Declare Incident** button (always in the sidebar) when something is wrong.
+      body: `Click the red **Declare Incident** button (always in the sidebar) when something is wrong. You need the Responder or Admin role.
 
 ## What you fill in
 
 - **Summary** — one line, plain language: *"Elevated error rates on checkout"*
 - **Severity** — SEV0 (existential, all hands) to SEV4 (minor)
 - **Affected service** — picks who gets paged and which runbooks surface
+- **Visibility** — *Public* incidents appear on the status page; *Internal* ones never do
 
 ## What happens the moment you declare
 
-1. Level 1 of the service's escalation policy is **paged instantly** across their notification channels
-2. A dedicated incident room opens with a live timeline
-3. Runbooks for the affected service are surfaced in the room
+1. You become **Incident Commander** (hand it over any time under Response roles)
+2. Level 1 of the service's escalation policy is **paged instantly** by SMS, voice and email
+3. An incident room opens with a live timeline, and runbooks for the service are surfaced
+
+If you pick no service, the **default escalation policy** is paged. If there is none, the form warns you and you can page people by hand from the incident room.
 
 > When in doubt, declare. A SEV4 that turns out to be nothing costs minutes; a real incident nobody declared costs hours.`,
       related: ["severity-levels", "incident-room", "escalation-policies"],
@@ -226,18 +229,22 @@ Resolved too early? Reopen by stepping the status back — the timeline records 
       category: "oncall",
       featured: true,
       tags: ["rotation", "schedule", "shifts"],
-      body: `The **On-Call** page shows every rotation with a visual shift timeline and an **on call now** indicator.
+      body: `The **On-Call** page shows every schedule, who is **on call now**, and who is up next.
 
 ## Rotations
 
-A rotation is an ordered list of people taking turns on a schedule. The timeline shows exactly who owns which hours — no spreadsheet archaeology.
+A schedule is an ordered list of people taking turns. Each person is on call for one hand-off period (a day, a week…), then the next person takes over, and the list repeats forever. Nothing has to be filled in ahead of time, so coverage never "runs out".
+
+Admins create and edit schedules with **New schedule** / **Edit schedule**: name, hand-off length, and the order of people.
 
 ## How paging finds a human
 
-When an incident is declared, the affected service's **escalation policy** fires level 1. A level targets either a rotation (pages whoever is on call now) or specific users.
+When an incident is declared, the affected service's **escalation policy** fires level 1. A level targets either a schedule (pages whoever is on call right now) or specific people.
 
-If nobody acknowledges within the level's timeout, the next level fires automatically — see *Escalation policies & auto-escalation* below for the mechanics.`,
-      related: ["escalation-policies", "oncall-overrides", "notification-channels"],
+If nobody acknowledges within the level's timeout, the next level fires automatically — see *Escalation policies & auto-escalation* for the mechanics.
+
+If a schedule shows **Nobody is on call** in red, pages sent to it reach no one. Add people to its rotation or take an override.`,
+      related: ["escalation-policies", "oncall-overrides", "notification-channels", "team-and-roles"],
     },
     {
       id: "escalation-policies",
@@ -250,16 +257,21 @@ If nobody acknowledges within the level's timeout, the next level fires automati
 
 1. Level 1 is paged the moment an incident is declared
 2. No acknowledgment within the timeout → level 2 is paged automatically
-3. …and so on, until someone acks
+3. …and so on. After the last level the policy can **start over** (set "Run through levels" to more than once)
+4. If it runs out with nobody acknowledging, the timeline and Slack say so loudly — page someone by hand
 
-A background sweeper checks every 60 seconds for unacknowledged pages past their deadline — auto-escalation happens even if every browser tab is closed.
+A background job checks every 60 seconds, so auto-escalation happens even if every browser tab is closed. A level with nobody to page (empty schedule, deactivated person) is skipped rather than stalling.
 
-## Manual escalation
+**One acknowledgement stops the ladder.** Acknowledge fast, even before you start investigating — it tells the system a human owns it.
 
-Need more hands even though someone acked? The **Escalate** button in the incident room fires the next level immediately.
+## Editing policies (admins)
 
-**Acknowledge fast, even before you start investigating** — an ack tells the system a human owns it and stops the ladder.`,
-      related: ["oncall-overview", "incident-room", "notification-channels"],
+On the On-Call page use **New policy** / **Edit policy** to set each level's targets and timeout. Assign a policy to a service on the Services page. The **Default policy** covers incidents with no service, and services with no policy of their own.
+
+## Manual escalation and direct pages
+
+Need more hands even though someone acked? **Escalate** in the incident room fires the next level immediately, and **Page someone…** in the Pages panel summons one specific person.`,
+      related: ["oncall-overview", "incident-room", "notification-channels", "acknowledging-pages"],
     },
     {
       id: "oncall-overrides",
@@ -268,49 +280,158 @@ Need more hands even though someone acked? The **Escalate** button in the incide
       tags: ["override", "swap", "shift"],
       body: `Someone's sick, traveling, or you owe them one — use an **override** instead of editing the rotation.
 
-On the On-Call page, click **Override** on a rotation and pick who covers and until when. Paging follows the override for its duration, then the normal rotation resumes untouched.
+On the On-Call page, click **Override** on a schedule and pick who covers and for how long. Paging follows the override shift for its duration, then the normal rotation resumes untouched. Use **End override** to hand back early.
 
-Overrides are logged, so "who was actually on call at 03:00?" always has a true answer.`,
+Overrides are recorded in the audit log, so "who was actually on call at 03:00?" always has a true answer.`,
       related: ["oncall-overview"],
     },
     {
       id: "notification-channels",
-      title: "How pages reach you (SMS, voice, email, push)",
+      title: "How pages reach you (SMS, voice, email)",
       category: "oncall",
       tags: ["sms", "voice", "notifications", "twilio"],
-      body: `Every page fans out across channels — and severity changes the mix:
+      body: `Every page goes out on several channels at once, and severity changes the mix:
 
-- **SEV0 / SEV1 / SEV2** — SMS **and** a voice call, plus email and push. Hard to sleep through, by design.
-- **SEV3 / SEV4** — standard channels
+- **SEV0 / SEV1 / SEV2** — SMS **and** a voice call, plus email. Hard to sleep through, by design.
+- **SEV3 / SEV4** — SMS and email
 
-## Simulation mode (the default)
+People with no mobile number on their profile can only be paged by email, so add yours under **Profile**.
 
-Out of the box, nothing costs money and nothing needs configuring: every message is recorded to the **Notifications** feed exactly as it would have been delivered. Perfect for demos and evaluating the pipeline.
+## Live or simulated?
 
-## Going live with Twilio
+Each channel is live only when its provider is configured. Until then messages are recorded in the **Notifications** feed exactly as they would be sent, but nothing leaves the building. **Settings → System readiness** shows which channels are live.
 
-Set three environment variables and real delivery switches on — no code changes:
+## Going live
+
+SMS and voice use Twilio:
 
 \`\`\`
 TWILIO_ACCOUNT_SID=...
 TWILIO_AUTH_TOKEN=...
 TWILIO_FROM_NUMBER=+1...
-\`\`\``,
-      related: ["escalation-policies", "notifications-feed"],
+\`\`\`
+
+Email uses any SMTP server:
+
+\`\`\`
+SMTP_URL=smtps://user:password@smtp.example.com:465
+EMAIL_FROM="Incidently <incidents@yourcompany.com>"
+\`\`\`
+
+Set **APP_URL** too, so every page carries an acknowledge link.`,
+      related: ["escalation-policies", "notifications-feed", "acknowledging-pages", "system-readiness"],
     },
     {
       id: "notifications-feed",
       title: "The Notifications feed",
       category: "oncall",
       tags: ["notifications", "audit", "simulation"],
-      body: `The **Notifications** page is the delivery log: every SMS, voice call, email, and push the system sent (or simulated), with recipient, channel, and the triggering incident.
+      body: `The **Notifications** page is the delivery log: every SMS, voice call, email, and Slack message the system sent (or simulated), with recipient, channel, and the triggering incident.
 
 Use it to:
 
 - Verify a page actually went out during an incident review
-- Demo the paging pipeline without spending a cent (simulation mode)
-- Debug "I never got paged" — the feed shows what was attempted, where, and when`,
+- Debug "I never got paged" — failed deliveries show the provider's own error message in red
+- Rehearse the paging pipeline without spending a cent (simulation mode)`,
       related: ["notification-channels"],
+    },
+
+    {
+      id: "acknowledging-pages",
+      title: "Acknowledging a page",
+      category: "oncall",
+      featured: true,
+      tags: ["ack", "acknowledge", "page", "sms", "phone"],
+      body: `When you are paged, acknowledge first and investigate second. One acknowledgement stops the escalation ladder and starts the clock on response time.
+
+## Four ways to acknowledge
+
+- **In the app** — a red *You are being paged* banner appears on every screen with an **Acknowledge** button
+- **The link** in the SMS or email — opens a one-tap page that works from your lock screen, no sign-in needed
+- **Reply ACK** to the text message
+- **Press 1** when the phone call asks you to
+
+The last two need the Twilio number's incoming webhook to be set up — see *System readiness* under Settings.
+
+A teammate can also acknowledge for you from the incident room's **Pages** panel; the timeline records who did.`,
+      related: ["notification-channels", "escalation-policies", "incident-room"],
+    },
+    {
+      id: "signing-in",
+      title: "Signing in and passwords",
+      category: "admin",
+      tags: ["login", "password", "sso", "google", "invite"],
+      body: `Everything except the public status page requires signing in.
+
+## Getting an account
+
+An admin adds you on the **Team** page. You receive a one-time link (by email, or passed on by the admin) to set your password. If your organisation uses Google sign-in, just click **Continue with Google**.
+
+## Forgot your password?
+
+Use **Forgot your password?** on the sign-in screen if email is configured; otherwise ask an admin for a **Reset link** from the Team page. Links work once and expire.
+
+## Staying safe
+
+Change your password under **Profile** — doing so signs out your other devices. After several wrong passwords, sign-in for that account pauses for 15 minutes.`,
+      related: ["team-and-roles", "your-profile"],
+    },
+    {
+      id: "team-and-roles",
+      title: "Team, roles and permissions",
+      category: "admin",
+      featured: true,
+      tags: ["team", "users", "roles", "admin", "responder", "observer", "permissions"],
+      body: `The **Team** page lists everyone who can sign in, how to reach them, and who is on call right now.
+
+## Roles
+
+- **Admin** — everything, including people, schedules, escalation policies, services and integrations
+- **Responder** — declare and run incidents, acknowledge pages, take overrides, edit runbooks and postmortems
+- **Observer** — read-only
+
+## For admins
+
+- **Add person** creates the account and gives you a one-time set-password link
+- Change a role with the dropdown; **Deactivate** when someone leaves. Deactivated people cannot sign in and are never paged, but their history stays intact
+- There must always be at least one active admin
+
+Every change here is written to the **Audit log** in Settings.`,
+      related: ["signing-in", "oncall-overview", "system-readiness"],
+    },
+    {
+      id: "your-profile",
+      title: "Your profile and contact details",
+      category: "admin",
+      tags: ["profile", "phone", "mobile", "timezone", "password"],
+      body: `Open **Profile** from your name at the bottom of the sidebar.
+
+- **Mobile number** — where SMS and voice pages go. Use international format, for example +13035550100. Without one you can only be paged by email
+- **Time zone** — used when your schedule is shown to others
+- **Password** — changing it signs out your other devices
+
+Keep the number current: an on-call rotation is only as good as the phone it rings.`,
+      related: ["notification-channels", "signing-in"],
+    },
+    {
+      id: "system-readiness",
+      title: "System readiness: is paging really live?",
+      category: "admin",
+      tags: ["readiness", "setup", "production", "twilio", "smtp", "slack", "audit"],
+      body: `**Settings → System readiness** answers one question: if something breaks tonight, will the right person's phone ring?
+
+It checks, live:
+
+- SMS/voice, email and Slack providers — configured, or only simulated
+- The public URL, which acknowledge links and invitations depend on
+- Every service has an escalation policy (or a default exists)
+- Every escalation level has someone to page, and every schedule has someone on call **right now**
+- Responders have phone numbers
+
+Red items mean pages will not reach people. Fix them before relying on Incidently for real incidents.
+
+The same page holds the **Audit log**: who changed people, on-call configuration and integrations, and when.`,
+      related: ["notification-channels", "team-and-roles", "escalation-policies"],
     },
 
     // ---------- Alerts & ingestion ----------
@@ -498,9 +619,9 @@ Schedule windows ahead of time so stakeholders see them coming, and keep the sco
       title: "The public status page",
       category: "platform",
       tags: ["status", "public", "customers"],
-      body: `The **Status Page** is the customer-facing view: current state per service, active incidents with published updates, and planned maintenance.
+      body: `The **Status Page** is the customer-facing view: current state per service, active incidents with published updates, and planned maintenance. It needs no sign-in — anyone with the link can open it.
 
-It shows only what you publish — internal notes and the incident room stay private; status updates marked public appear here.
+It shows only what you publish. Internal notes and the incident room stay private, and an incident marked **Internal** never appears at all. Change an incident's visibility with **Edit details** in its room.
 
 During an incident, the status page is your deflector shield: one good published update prevents a hundred support tickets.`,
       related: ["status-updates", "maintenance-windows"],
@@ -543,7 +664,9 @@ Authorization: Bearer <your key>
       title: "Outbound webhooks",
       category: "admin",
       tags: ["webhooks", "integrations", "events"],
-      body: `Push Incidently events to other systems — chat bots, dashboards, data warehouses. Configure destinations under **Settings → Webhooks**: each receives a JSON POST when subscribed events fire (incident declared, status changed, resolved, and more).
+      body: `Push Incidently events to other systems — chat bots, dashboards, data warehouses. Configure destinations under **Settings → Webhooks**: each receives a signed JSON POST when subscribed events fire (incident declared, acknowledged, status or severity changed, resolved, update published).
+
+A failed delivery is retried automatically after 1, 5 and 30 minutes, and you can redeliver any attempt by hand. In production, destinations on private or loopback addresses are refused.
 
 Point one at a request bin first to see the exact payload shapes before wiring up a consumer.`,
       related: ["api-keys", "jira-integration"],

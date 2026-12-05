@@ -1,19 +1,15 @@
 /**
  * Engine tests: alert ingestion, escalation/on-call, incident lifecycle.
  *
- * Runs against an isolated copy of the SQLite database (schema cloned from
- * prisma/dev.db) so `npm test` never touches your real data. The simulator
+ * Runs against an isolated SQLite database built from the migrations, so
+ * `npm test` never touches your real data. The simulator
  * notification provider means no external calls are made.
  */
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
-import fs from "fs";
-import path from "path";
+import { initTestDb, cleanupTestDb } from "./test-db";
 
-const SRC_DB = path.resolve(__dirname, "../../prisma/dev.db");
-const TEST_DB = path.resolve(__dirname, `../../prisma/test-engines-${process.pid}.db`);
-
-// Set the override BEFORE importing anything that touches lib/db.
-process.env.DATABASE_URL = `file:${TEST_DB.replace(/\\/g, "/")}`;
+// Builds the database and sets DATABASE_URL BEFORE anything imports lib/db.
+const TEST_DB = initTestDb("engines");
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let prisma: any;
@@ -83,7 +79,6 @@ async function fixtures() {
 }
 
 beforeAll(async () => {
-  fs.copyFileSync(SRC_DB, TEST_DB); // clone schema
   ({ prisma } = await import("@/lib/db"));
   ({ ingestAlert, promoteAlert } = await import("@/lib/alerts"));
   ({ whoIsOnCall, sweepEscalations, fireLevel } = await import("@/lib/escalation"));
@@ -92,11 +87,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await prisma.$disconnect();
-  try {
-    fs.unlinkSync(TEST_DB);
-  } catch {
-    /* windows may hold the handle briefly; test dbs are gitignored */
-  }
+  cleanupTestDb(TEST_DB);
 });
 
 beforeEach(async () => {
