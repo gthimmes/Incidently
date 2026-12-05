@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "./auth";
 import { roleAtLeast, type Role, type SessionUser } from "./auth-core";
+import { appUrl } from "./config";
 
 export class ApiError extends Error {
   constructor(
@@ -36,7 +37,11 @@ function crossSite(req: NextRequest): boolean {
   if (!origin) return false; // non-browser client
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
   try {
-    return new URL(origin).host !== host;
+    const from = new URL(origin);
+    if (from.host === host) return false;
+    // behind a proxy that rewrites Host, the configured public URL is the truth
+    const base = appUrl();
+    return !(base && new URL(base).origin === from.origin);
   } catch {
     return true;
   }

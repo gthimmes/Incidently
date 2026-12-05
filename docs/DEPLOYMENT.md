@@ -6,7 +6,7 @@ This is the runbook for putting Incidently into service. Work through it in orde
 
 - **One process, one instance.** The escalation job, webhook retries and pruning run inside the server process. Run exactly one container/VM. Do not put it on a serverless platform (nothing would stay alive to escalate pages) and do not run two replicas (pages would be sent twice).
 - **SQLite on a persistent disk.** The whole database is one file. Put it on a volume that survives restarts, and back it up (section 7).
-- **TLS in front.** Terminate https at a load balancer or reverse proxy and forward to port 3000. Forward the `Host` header (or set `X-Forwarded-Host`) so cross-site request checks work.
+- **TLS in front.** Terminate https at a load balancer or reverse proxy and forward to port 3000. Forward the `Host` header or set `X-Forwarded-Host`; requests are also accepted when their origin matches `APP_URL`.
 - **It must be reachable from the public internet** if you want acknowledge links to work from phones and Twilio to deliver SMS replies. If you keep it on a private network/VPN, responders can only acknowledge from inside it, and SMS-reply acknowledgement will not work.
 
 An incident tool should not share fate with what it monitors: host it somewhere that stays up when your main platform is down.
@@ -23,6 +23,8 @@ Copy `.env.example` to `.env` and fill it in. The minimum for real use:
 | `SMTP_URL` (or `SMTP_HOST`…), `EMAIL_FROM` | Real email: pages, invites, password resets. |
 
 Recommended: Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SSO_ALLOWED_DOMAIN`), Slack (`SLACK_BOT_TOKEN`, `SLACK_CHANNEL`), and `SETUP_TOKEN` if the instance is internet-facing before you complete setup.
+
+The status page at `/status` is public by default (service names, health, and incidents marked *Public*). Set `STATUS_PAGE_PRIVATE=1` if nobody outside the company should see it.
 
 Keep secrets in your platform's secret store, not in the image.
 

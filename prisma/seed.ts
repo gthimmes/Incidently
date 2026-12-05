@@ -292,7 +292,7 @@ async function main() {
   const lev = (kind: string, message: string, minOffset: number, userId?: string) =>
     prisma.incidentEvent.create({ data: { incidentId: live.id, kind, message, userId, createdAt: new Date(liveDeclared.getTime() + minOffset * 60_000) } });
   await lev("declared", "Incident declared (SEV2) by Maya Rodriguez", 0, maya.id);
-  await lev("page_sent", "Paged level 1: James Okafor (SMS · voice · email · push)", 0);
+  await lev("page_sent", "Paged level 1: James Okafor (SMS · voice · email)", 0);
   await lev("page_acked", "James Okafor acknowledged the page", 2, james.id);
   await lev("status_change", "Status changed: triage → investigating", 3, maya.id);
   await lev("note", "Error rate at 8% on checkout API. Provider status page shows no incident — investigating our integration layer.", 9, james.id);
@@ -314,7 +314,6 @@ async function main() {
   await notif("sms", "+15555550104", 0);
   await notif("voice", "+15555550104", 0);
   await notif("email", "james@aiwyn.ai", 0);
-  await notif("push", "james@aiwyn.ai", 0);
 
   await prisma.statusUpdate.create({
     data: { incidentId: live.id, body: "We are investigating elevated error rates affecting checkout. Payments may intermittently fail — retries are recommended.", status: "investigating", authorId: maya.id, createdAt: new Date(liveDeclared.getTime() + 8 * 60_000) },

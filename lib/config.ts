@@ -20,3 +20,8 @@ export function isProduction(): boolean {
 export function demoToolsEnabled(): boolean {
   return !isProduction() || process.env.ENABLE_DEMO_TOOLS === "1";
 }
+
+/** STATUS_PAGE_PRIVATE=1 puts the status page behind sign-in (for internal-only deployments). */
+export function statusPagePrivate(): boolean {
+  return process.env.STATUS_PAGE_PRIVATE === "1";
+}

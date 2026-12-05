@@ -2,7 +2,8 @@ import { prisma } from "@/lib/db";
 import { effectiveServiceStatuses, upcomingWindows } from "@/lib/maintenance";
 import { SERVICE_STATUSES, INCIDENT_STATUSES } from "@/lib/constants";
 import { TimeAgo } from "@/components/ui";
-import { orgName } from "@/lib/config";
+import { orgName, statusPagePrivate } from "@/lib/config";
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import Link from "next/link";
 import LocalTime from "@/components/LocalTime";
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 // planned maintenance, and incidents marked public.
 export default async function StatusPage() {
   const viewer = await getCurrentUser();
+  if (!viewer && statusPagePrivate()) redirect("/login?next=/status");
   const rawServices = await prisma.service.findMany({ orderBy: [{ tier: "asc" }, { name: "asc" }] });
   const effective = await effectiveServiceStatuses(rawServices.map((s) => s.id));
   const services = rawServices.map((s) => ({
@@ -55,7 +57,11 @@ export default async function StatusPage() {
       {viewer && (
         <p className="text-xs text-dim">
           <Link href="/" className="text-accent hover:underline">← Back to Incidently</Link>
-          <span className="ml-2">This page is public — anyone with the link can see it.</span>
+          <span className="ml-2">
+            {statusPagePrivate()
+              ? "This page is only visible to signed-in people."
+              : "This page is public — anyone with the link can see it."}
+          </span>
         </p>
       )}
       <header className="text-center pt-4">

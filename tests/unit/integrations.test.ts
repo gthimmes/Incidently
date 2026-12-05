@@ -466,6 +466,13 @@ describe("production guards", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("the status page is public unless STATUS_PAGE_PRIVATE=1", () => {
+    expect(config.statusPagePrivate()).toBe(false);
+    process.env.STATUS_PAGE_PRIVATE = "1";
+    expect(config.statusPagePrivate()).toBe(true);
+    delete process.env.STATUS_PAGE_PRIVATE;
+  });
+
   it("normalises APP_URL", () => {
     expect(config.appUrl()).toBeNull();
     process.env.APP_URL = " https://incidents.example.com// ";
