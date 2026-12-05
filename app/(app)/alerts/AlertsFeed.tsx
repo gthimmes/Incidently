@@ -176,7 +176,7 @@ export default function AlertsFeed({
                   )}
                 </p>
               </div>
-              <div className="flex gap-1.5 shrink-0">
+              {canAct && <div className="flex gap-1.5 shrink-0">
                 {!a.incident && (
                   <button
                     className="btn btn-primary !py-1 !px-2.5 !text-xs"
@@ -194,7 +194,7 @@ export default function AlertsFeed({
                 <button className="btn btn-ghost !py-1 !px-2.5 !text-xs" disabled={busy} onClick={() => patch(a.id, { status: "resolved" })}>
                   Resolve
                 </button>
-              </div>
+              </div>}
             </div>
           );
         })}

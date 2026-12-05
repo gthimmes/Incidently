@@ -273,56 +273,61 @@ export async function sweepEscalations(now: Date = new Date()) {
 
   let escalated = 0;
   for (const [incidentId, pages] of byIncident) {
-    const incident = pages[0].incident;
-    const policy = await policyForIncident(incident);
-    if (!policy) continue;
+    // one incident's failure must not stop the others from escalating
+    try {
+      const incident = pages[0].incident;
+      const policy = await policyForIncident(incident);
+      if (!policy) continue;
 
-    const current = pages.reduce((a, b) => (b.cycle > a.cycle || (b.cycle === a.cycle && b.level > a.level) ? b : a));
-    const level = policy.levels.find((l) => l.levelNumber === current.level);
-    if (!level) continue;
+      const current = pages.reduce((a, b) => (b.cycle > a.cycle || (b.cycle === a.cycle && b.level > a.level) ? b : a));
+      const level = policy.levels.find((l) => l.levelNumber === current.level);
+      if (!level) continue;
 
-    const group = pages.filter((p) => p.cycle === current.cycle && p.level === current.level);
-    const deadline = new Date(group[0].sentAt.getTime() + level.delayMinutes * 60_000);
-    if (now < deadline) continue;
+      const group = pages.filter((p) => p.cycle === current.cycle && p.level === current.level);
+      const deadline = new Date(group[0].sentAt.getTime() + level.delayMinutes * 60_000);
+      if (now < deadline) continue;
 
-    await prisma.page.updateMany({
-      where: { id: { in: pages.map((p) => p.id) }, status: "pending" },
-      data: { status: "timed_out" },
-    });
+      await prisma.page.updateMany({
+        where: { id: { in: pages.map((p) => p.id) }, status: "pending" },
+        data: { status: "timed_out" },
+      });
 
-    const nextLevel = policy.levels.find((l) => l.levelNumber === current.level + 1);
-    if (nextLevel) {
-      await prisma.incidentEvent.create({
-        data: {
+      const nextLevel = policy.levels.find((l) => l.levelNumber === current.level + 1);
+      if (nextLevel) {
+        await prisma.incidentEvent.create({
+          data: {
+            incidentId,
+            kind: "escalated",
+            message: `Page to level ${current.level} not acknowledged within ${level.delayMinutes}m — escalating to level ${nextLevel.levelNumber}`,
+          },
+        });
+        await fireLevel(incidentId, nextLevel.levelNumber, current.cycle);
+      } else if (current.cycle < policy.repeatCount) {
+        await prisma.incidentEvent.create({
+          data: {
+            incidentId,
+            kind: "escalated",
+            message: `Nobody acknowledged through level ${current.level} — restarting "${policy.name}" (pass ${current.cycle + 1} of ${policy.repeatCount})`,
+          },
+        });
+        await fireLevel(incidentId, 1, current.cycle + 1);
+      } else {
+        await prisma.incidentEvent.create({
+          data: {
+            incidentId,
+            kind: "escalated",
+            message: `Escalation policy "${policy.name}" exhausted — nobody acknowledged. Page someone manually.`,
+          },
+        });
+        await broadcastToSlack({
           incidentId,
-          kind: "escalated",
-          message: `Page to level ${current.level} not acknowledged within ${level.delayMinutes}m — escalating to level ${nextLevel.levelNumber}`,
-        },
-      });
-      await fireLevel(incidentId, nextLevel.levelNumber, current.cycle);
-    } else if (current.cycle < policy.repeatCount) {
-      await prisma.incidentEvent.create({
-        data: {
-          incidentId,
-          kind: "escalated",
-          message: `Nobody acknowledged through level ${current.level} — restarting "${policy.name}" (pass ${current.cycle + 1} of ${policy.repeatCount})`,
-        },
-      });
-      await fireLevel(incidentId, 1, current.cycle + 1);
-    } else {
-      await prisma.incidentEvent.create({
-        data: {
-          incidentId,
-          kind: "escalated",
-          message: `Escalation policy "${policy.name}" exhausted — nobody acknowledged. Page someone manually.`,
-        },
-      });
-      await broadcastToSlack({
-        incidentId,
-        text: `:sos: *INC-${incident.number} is unacknowledged* — the escalation policy ran out without anyone acknowledging: ${incident.title}`,
-      });
+          text: `:sos: *INC-${incident.number} is unacknowledged* — the escalation policy ran out without anyone acknowledging: ${incident.title}`,
+        });
+      }
+      escalated += 1;
+    } catch (err) {
+      console.error(`[incidently] escalation failed for incident ${incidentId}:`, err);
     }
-    escalated += 1;
   }
   return { escalated };
 }

@@ -139,7 +139,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
             disabled={resolved}
             canEdit={canEdit}
           />
-          <ActionItemsPanel incidentId={incident.id} items={incident.actionItems} users={users} />
+          <ActionItemsPanel incidentId={incident.id} items={incident.actionItems} users={users} canEdit={canEdit} />
 
           {/* key timestamps */}
           <section className="card p-4 space-y-2 text-sm">

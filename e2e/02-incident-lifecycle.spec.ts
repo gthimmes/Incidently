@@ -50,7 +50,8 @@ test.describe.serial("incident lifecycle", () => {
     await page.getByRole("button", { name: /Publish update/ }).click();
     await page.getByPlaceholder(/What should stakeholders/).fill("Fix applied, monitoring recovery.");
     await page.getByRole("button", { name: "Publish", exact: true }).click();
-    await expect(page.getByText("Fix applied, monitoring recovery.")).toBeVisible();
+    // exact: the timeline entry quotes the same text
+    await expect(page.getByText("Fix applied, monitoring recovery.", { exact: true })).toBeVisible();
 
     await page.goto("/status");
     await expect(page.getByText("E2E: gateway meltdown")).toBeVisible();

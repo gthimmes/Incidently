@@ -8,6 +8,12 @@ import { useRouter } from "next/navigation";
 // regains focus. Client state (forms being typed into) is preserved.
 export default function AutoRefresh({ seconds }: { seconds: number }) {
   const router = useRouter();
+
+  // Signals that client components (keyboard shortcuts included) are live.
+  useEffect(() => {
+    document.documentElement.setAttribute("data-app-ready", "true");
+  }, []);
+
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState !== "visible") return;

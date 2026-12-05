@@ -24,6 +24,7 @@ test.describe.serial("help center", () => {
 
   test("F1 toggles the panel and Esc closes it", async ({ page }) => {
     await page.goto("/");
+    await page.locator("html[data-app-ready]").waitFor(); // shortcuts attach on hydration
     await page.keyboard.press("F1");
     const panel = page.getByRole("dialog", { name: "Incidently Help" });
     await expect(panel.getByText("Browse by topic")).toBeVisible();

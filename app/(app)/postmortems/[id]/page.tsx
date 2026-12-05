@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 export default async function PostmortemPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const me = await requireUser();
   const { id } = await params;
   const pm = await prisma.postmortem.findUnique({
     where: { id },
@@ -44,6 +44,7 @@ export default async function PostmortemPage({ params }: { params: Promise<{ id:
       </header>
 
       <PostmortemEditor
+        canEdit={me.role !== "observer"}
         incidentId={inc.id}
         pm={{
           id: pm.id,

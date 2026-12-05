@@ -8,8 +8,10 @@ const TARGETS = ["99", "99.5", "99.9", "99.95"];
 export default function SloBar({
   serviceId,
   slo,
+  canEdit,
 }: {
   serviceId: string;
+  canEdit: boolean;
   slo: {
     targetPct: number;
     windowDays: number;
@@ -37,7 +39,7 @@ export default function SloBar({
     return (
       <div className="flex items-center gap-2 text-xs text-dim pt-2 border-t border-line">
         <span>No SLO set</span>
-        <select
+        {canEdit && <select
           className="input !w-auto !py-0.5 !text-xs"
           defaultValue=""
           disabled={busy}
@@ -47,7 +49,7 @@ export default function SloBar({
           {TARGETS.map((t) => (
             <option key={t} value={t}>{t}%</option>
           ))}
-        </select>
+        </select>}
       </div>
     );
   }
@@ -73,7 +75,7 @@ export default function SloBar({
       </div>
       <div className="flex items-center justify-between text-[11px] text-dim">
         <span>{Math.round(slo.remainingMinutes)}m of budget left</span>
-        <select
+        {canEdit && <select
           className="bg-transparent text-dim hover:text-ink cursor-pointer outline-none"
           value={String(slo.targetPct)}
           disabled={busy}
@@ -82,7 +84,7 @@ export default function SloBar({
           {TARGETS.map((t) => (
             <option key={t} value={t}>target {t}%</option>
           ))}
-        </select>
+        </select>}
       </div>
     </div>
   );

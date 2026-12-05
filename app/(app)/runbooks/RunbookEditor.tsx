@@ -7,9 +7,10 @@ import Link from "next/link";
 interface Props {
   runbook: { id: string | null; title: string; content: string; serviceId: string };
   services: { id: string; name: string }[];
+  canEdit: boolean;
 }
 
-export default function RunbookEditor({ runbook, services }: Props) {
+export default function RunbookEditor({ runbook, services, canEdit }: Props) {
   const router = useRouter();
   const [data, setData] = useState(runbook);
   const [busy, setBusy] = useState(false);
@@ -84,12 +85,16 @@ export default function RunbookEditor({ runbook, services }: Props) {
         </select>
         <div className="flex-1" />
         {savedAt && <span className="text-xs text-dim">Saved {savedAt.toLocaleTimeString()}</span>}
-        <button className="btn btn-ghost" onClick={() => setPreview(!preview)}>
-          {preview ? "Edit" : "Preview"}
-        </button>
-        <button className="btn btn-primary" onClick={save} disabled={busy || !data.title.trim()}>
-          {busy ? "Saving…" : "Save"}
-        </button>
+        {canEdit && (
+          <>
+            <button className="btn btn-ghost" onClick={() => setPreview(!preview)}>
+              {preview ? "Edit" : "Preview"}
+            </button>
+            <button className="btn btn-primary" onClick={save} disabled={busy || !data.title.trim()}>
+              {busy ? "Saving…" : "Save"}
+            </button>
+          </>
+        )}
       </div>
 
       {preview ? (

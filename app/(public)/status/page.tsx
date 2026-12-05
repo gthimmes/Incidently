@@ -5,6 +5,7 @@ import { TimeAgo } from "@/components/ui";
 import { orgName } from "@/lib/config";
 import { getCurrentUser } from "@/lib/auth";
 import Link from "next/link";
+import LocalTime from "@/components/LocalTime";
 
 export const dynamic = "force-dynamic";
 
@@ -113,8 +114,8 @@ export default async function StatusPage() {
                     <span>🔧</span> {w.title}
                     {active && <span className="text-blue-400 text-xs font-normal">— in progress</span>}
                   </p>
-                  <p className="text-xs text-dim mt-1" suppressHydrationWarning>
-                    {w.service.name} · {w.startsAt.toLocaleString()} → {w.endsAt.toLocaleString()}
+                  <p className="text-xs text-dim mt-1">
+                    {w.service.name} · <LocalTime date={w.startsAt} /> → <LocalTime date={w.endsAt} />
                   </p>
                   {w.notes && <p className="text-xs text-dim mt-1">{w.notes}</p>}
                 </div>

@@ -17,8 +17,10 @@ export default function ActionItemsPanel({
   incidentId,
   items,
   users,
+  canEdit,
 }: {
   incidentId: string;
+  canEdit: boolean;
   items: Item[];
   users: { id: string; name: string }[];
 }) {
@@ -27,6 +29,7 @@ export default function ActionItemsPanel({
   const [assigneeId, setAssigneeId] = useState("");
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -61,7 +64,7 @@ export default function ActionItemsPanel({
     const res = await fetch(`/api/action-items/${item.id}/jira`, { method: "POST" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.error ?? "Jira push failed");
+      setError(data.error ?? "Jira push failed");
     }
     router.refresh();
     setBusy(false);
@@ -71,7 +74,7 @@ export default function ActionItemsPanel({
     <section className="card p-4">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-xs font-semibold text-dim uppercase tracking-wide">Action items</h3>
-        {!adding && (
+        {!adding && canEdit && (
           <button className="text-accent text-xs hover:underline" onClick={() => setAdding(true)}>+ Add</button>
         )}
       </div>
@@ -106,7 +109,7 @@ export default function ActionItemsPanel({
               <div className="flex items-start gap-2">
                 <button
                   onClick={() => cycle(item)}
-                  disabled={busy}
+                  disabled={busy || !canEdit}
                   title="Click to cycle status"
                   className="mt-0.5 cursor-pointer"
                 >
@@ -121,7 +124,7 @@ export default function ActionItemsPanel({
                         {j.issueKey}
                       </a>
                     ))}
-                    {item.jiraLinks.length === 0 && (
+                    {item.jiraLinks.length === 0 && canEdit && (
                       <button className="text-accent/80 hover:text-accent hover:underline cursor-pointer" disabled={busy} onClick={() => pushToJira(item)}>
                         → Push to Jira
                       </button>
@@ -133,6 +136,7 @@ export default function ActionItemsPanel({
           ))}
         </ul>
       )}
+      {error && <p className="text-red-400 text-xs mt-2" role="alert">{error}</p>}
     </section>
   );
 }

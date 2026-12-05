@@ -1,0 +1,19 @@
+# Single-container deployment. Put your settings in .env (see .env.example).
+#
+#   docker compose up -d --build
+#   docker compose exec incidently npx tsx scripts/create-admin.ts you@example.com "Your Name"
+#
+# Terminate TLS in front of this (load balancer, Caddy, nginx…) and set
+# APP_URL to the public https address.
+services:
+  incidently:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "3000:3000"
+    volumes:
+      - incidently-data:/data
+
+volumes:
+  incidently-data:

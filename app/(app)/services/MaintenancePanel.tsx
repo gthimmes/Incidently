@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import LocalTime from "@/components/LocalTime";
 
 interface Window {
   id: string;
@@ -130,8 +131,8 @@ export default function MaintenancePanel({
                   {w.title}
                   {w.active && <span className="text-blue-400 text-xs ml-2">in progress</span>}
                 </p>
-                <p className="text-xs text-dim" suppressHydrationWarning>
-                  {w.serviceName} · {new Date(w.startsAt).toLocaleString()} → {new Date(w.endsAt).toLocaleString()}
+                <p className="text-xs text-dim">
+                  {w.serviceName} · <LocalTime date={w.startsAt} /> → <LocalTime date={w.endsAt} />
                 </p>
               </div>
               <button className="btn btn-ghost !py-1 !px-2 !text-xs" disabled={busy} onClick={() => cancel(w.id)}>

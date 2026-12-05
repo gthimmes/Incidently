@@ -8,7 +8,12 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      # The suites drive the sample-alert buttons and a local webhook
+      # receiver, which are otherwise disabled in a production build.
+      ENABLE_DEMO_TOOLS: "1"
+      WEBHOOK_ALLOW_PRIVATE: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -20,9 +25,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Create and seed database
+      - name: Create database from migrations and seed demo data
         run: |
-          npx prisma db push
+          npx prisma generate
+          npx prisma migrate deploy
           npx tsx prisma/seed.ts
 
       - name: Type check
@@ -41,10 +47,10 @@ jobs:
         run: |
           npm start &
           for i in $(seq 1 30); do
-            curl -sf http://localhost:3000 >/dev/null && break
+            curl -sf http://localhost:3000/api/health >/dev/null && break
             sleep 2
           done
-          curl -sf http://localhost:3000 >/dev/null
+          curl -sf http://localhost:3000/api/health
 
       - name: Integration tests
         run: npm run test:integration

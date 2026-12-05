@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 export default async function RunbooksPage() {
-  await requireUser();
+  const me = await requireUser();
   const runbooks = await prisma.runbook.findMany({
     include: { service: true },
     orderBy: { updatedAt: "desc" },
@@ -21,7 +21,9 @@ export default async function RunbooksPage() {
             Operational knowledge, attached to services and surfaced automatically during incidents.
           </p>
         </div>
-        <Link href="/runbooks/new" className="btn btn-primary">+ New runbook</Link>
+        {me.role !== "observer" && (
+          <Link href="/runbooks/new" className="btn btn-primary">+ New runbook</Link>
+        )}
       </header>
 
       {runbooks.length === 0 ? (

@@ -103,6 +103,7 @@ export default async function ServicesPage() {
                 )}
               </div>
               <SloBar
+                canEdit={isAdmin}
                 serviceId={s.id}
                 slo={
                   slos.get(s.id)

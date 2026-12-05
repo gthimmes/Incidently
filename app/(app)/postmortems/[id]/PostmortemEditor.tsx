@@ -31,8 +31,10 @@ export default function PostmortemEditor({
   pm,
   timeline,
   actionItems,
+  canEdit,
 }: {
   incidentId: string;
+  canEdit: boolean;
   pm: PmData;
   timeline: { id: string; message: string; at: string; who: string | null }[];
   actionItems: { id: string; title: string; status: string; assignee: string | null; jira: string | null }[];
@@ -67,13 +69,17 @@ export default function PostmortemEditor({
           {savedAt ? `Saved ${savedAt.toLocaleTimeString()}` : "Unsaved changes are kept locally until you save."}
         </span>
         <div className="flex-1" />
-        <button className="btn btn-ghost" onClick={() => save()} disabled={saving}>
+{canEdit && (
+          <>
+                <button className="btn btn-ghost" onClick={() => save()} disabled={saving}>
           {saving ? "Saving…" : "Save draft"}
         </button>
         {nextStatus && (
           <button className="btn btn-primary" onClick={() => save({ status: nextStatus })} disabled={saving}>
             {nextLabel}
           </button>
+        )}
+          </>
         )}
       </div>
 

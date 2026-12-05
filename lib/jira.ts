@@ -133,3 +133,54 @@ export async function testJiraConnection(): Promise<{ ok: boolean; message: stri
     return { ok: false, message: `Connection failed: ${String(e)}` };
   }
 }
+
+/**
+ * Pull the current status of linked Jira issues (real mode only). When Jira
+ * reports an issue as done, the linked action item is closed and the
+ * incident timeline says why. Run periodically by the background ticker.
+ */
+export async function syncJiraLinks(limit = 50): Promise<{ checked: number; closed: number }> {
+  const cfg = await getJiraConfig();
+  if (cfg.mockMode || !cfg.baseUrl) return { checked: 0, closed: 0 };
+
+  const links = await prisma.jiraLink.findMany({
+    where: { actionItem: { status: { in: ["open", "in_progress"] } } },
+    include: { actionItem: true },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+  let checked = 0;
+  let closed = 0;
+  for (const link of links) {
+    try {
+      const res = await fetch(`${cfg.baseUrl}/rest/api/3/issue/${encodeURIComponent(link.issueKey)}?fields=status`, {
+        headers: { Authorization: authHeader(cfg) },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        fields?: { status?: { name?: string; statusCategory?: { key?: string } } };
+      };
+      const status = data.fields?.status;
+      if (!status?.name) continue;
+      checked += 1;
+      if (status.name !== link.issueStatus) {
+        await prisma.jiraLink.update({ where: { id: link.id }, data: { issueStatus: status.name } });
+      }
+      if (status.statusCategory?.key === "done" && link.actionItem) {
+        await prisma.actionItem.update({ where: { id: link.actionItem.id }, data: { status: "done" } });
+        await prisma.incidentEvent.create({
+          data: {
+            incidentId: link.actionItem.incidentId,
+            kind: "action_item",
+            message: `Action item done: "${link.actionItem.title}" (${link.issueKey} is ${status.name} in Jira)`,
+          },
+        });
+        closed += 1;
+      }
+    } catch {
+      // Jira unreachable for this issue — try again on the next pass
+    }
+  }
+  return { checked, closed };
+}
