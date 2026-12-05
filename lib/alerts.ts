@@ -29,14 +29,33 @@ export async function getIngestToken(): Promise<string> {
   if (process.env.INGEST_TOKEN) return process.env.INGEST_TOKEN;
   const row = await prisma.setting.findUnique({ where: { key: "ingest_token" } });
   if (row) return row.value;
+  return rotateIngestToken();
+}
+
+/** Issues a new ingest token; the old one stops working immediately. */
+export async function rotateIngestToken(): Promise<string> {
   const token = `ink_${crypto.randomBytes(18).toString("hex")}`;
-  await prisma.setting.create({ data: { key: "ingest_token", value: token } });
+  await prisma.setting.upsert({
+    where: { key: "ingest_token" },
+    create: { key: "ingest_token", value: token },
+    update: { value: token },
+  });
   return token;
 }
 
+/** Constant-time comparison of a supplied token against the real one. */
+export async function ingestTokenValid(supplied: string | null | undefined): Promise<boolean> {
+  if (!supplied) return false;
+  const a = crypto.createHash("sha256").update(supplied).digest();
+  const b = crypto.createHash("sha256").update(await getIngestToken()).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+const ALERT_SEVERITIES = ["critical", "warning", "info"];
+
 export async function ingestAlert(payload: IngestPayload) {
-  const severity = payload.severity ?? "warning";
-  const source = payload.source ?? "custom";
+  const severity = ALERT_SEVERITIES.includes(String(payload.severity)) ? String(payload.severity) : "warning";
+  const source = typeof payload.source === "string" && payload.source ? payload.source.slice(0, 40) : "custom";
   const service = payload.service
     ? await prisma.service.findUnique({ where: { slug: payload.service } })
     : null;
@@ -66,11 +85,11 @@ export async function ingestAlert(payload: IngestPayload) {
 
   const alert = await prisma.alert.create({
     data: {
-      title: payload.title,
-      description: payload.description,
+      title: String(payload.title).slice(0, 300),
+      description: payload.description ? String(payload.description).slice(0, 4000) : null,
       severity,
       source,
-      dedupKey: payload.dedup_key ?? null,
+      dedupKey: payload.dedup_key ? String(payload.dedup_key).slice(0, 200) : null,
       serviceId: service?.id ?? null,
       payload: JSON.stringify(payload).slice(0, 4000),
     },
@@ -107,6 +126,7 @@ export async function ingestAlert(payload: IngestPayload) {
         : `Auto-declared from a critical ${source} alert.`,
       severity: incidentSeverity,
       serviceId: service.id,
+      source: `${source} alert`,
     });
     await prisma.alert.update({
       where: { id: alert.id },
@@ -126,7 +146,7 @@ export async function ingestAlert(payload: IngestPayload) {
 }
 
 /** Manually promote an alert from the feed into an incident. */
-export async function promoteAlert(alertId: string) {
+export async function promoteAlert(alertId: string, actor: { id: string; name: string } | null = null) {
   const alert = await prisma.alert.findUniqueOrThrow({
     where: { id: alertId },
     include: { service: true },
@@ -140,6 +160,8 @@ export async function promoteAlert(alertId: string) {
     summary: alert.description ?? `Promoted from ${alert.source} alert.`,
     severity,
     serviceId: alert.serviceId ?? undefined,
+    actor,
+    source: `${alert.source} alert`,
   });
   await prisma.alert.update({
     where: { id: alertId },

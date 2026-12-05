@@ -1,23 +1,30 @@
-import { NextRequest, NextResponse } from "next/server";
 import { getJiraConfig, saveJiraConfig, testJiraConnection } from "@/lib/jira";
+import { route, readJson, badRequest } from "@/lib/api";
+import { audit } from "@/lib/audit";
 
-export async function GET() {
+export const GET = route("admin", async () => {
   const cfg = await getJiraConfig();
   // never leak the token back to the client
-  return NextResponse.json({ ...cfg, apiToken: cfg.apiToken ? "•••" : "" });
-}
+  return { ...cfg, apiToken: cfg.apiToken ? "•••" : "" };
+});
 
-export async function POST(req: NextRequest) {
-  const body = await req.json();
+export const POST = route("admin", async ({ req, user }) => {
+  const body = await readJson(req);
   const patch: Record<string, unknown> = {};
-  for (const k of ["baseUrl", "email", "projectKey", "mockMode"] as const) {
-    if (k in body) patch[k] = body[k];
+  for (const k of ["baseUrl", "email", "projectKey"] as const) {
+    if (k in body) {
+      if (typeof body[k] !== "string") throw badRequest(`${k} must be a string`);
+      patch[k] = (body[k] as string).trim();
+    }
   }
-  if (body.apiToken && body.apiToken !== "•••") patch.apiToken = body.apiToken;
+  if (typeof patch.baseUrl === "string" && patch.baseUrl) {
+    if (!/^https?:\/\//i.test(patch.baseUrl)) throw badRequest("baseUrl must start with https://");
+    patch.baseUrl = patch.baseUrl.replace(/\/+$/, "");
+  }
+  if ("mockMode" in body) patch.mockMode = Boolean(body.mockMode);
+  if (typeof body.apiToken === "string" && body.apiToken && body.apiToken !== "•••") patch.apiToken = body.apiToken;
   await saveJiraConfig(patch);
-  if (body.test) {
-    const result = await testJiraConnection();
-    return NextResponse.json(result);
-  }
-  return NextResponse.json({ ok: true, message: "Saved" });
-}
+  await audit(user, "jira.updated");
+  if (body.test) return testJiraConnection();
+  return { ok: true, message: "Saved" };
+});

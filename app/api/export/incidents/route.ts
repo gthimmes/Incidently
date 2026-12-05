@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { route } from "@/lib/api";
 
 function csvField(value: string | number | null | undefined): string {
   if (value == null) return "";
-  const s = String(value);
+  let s = String(value);
+  // neutralise spreadsheet formula injection from user-entered titles
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 // GET /api/export/incidents — full incident history as CSV
-export async function GET() {
+export const GET = route("observer", async () => {
   const incidents = await prisma.incident.findMany({
     include: { service: true, roles: { include: { user: true } }, postmortem: true },
     orderBy: { number: "asc" },
@@ -42,4 +45,4 @@ export async function GET() {
       "Content-Disposition": `attachment; filename="incidently-incidents-${new Date().toISOString().slice(0, 10)}.csv"`,
     },
   });
-}
+});

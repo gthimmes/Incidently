@@ -1,8 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
 import { acknowledgePage } from "@/lib/actions";
+import { route } from "@/lib/api";
 
-export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const page = await acknowledgePage(id);
-  return NextResponse.json(page);
-}
+export const POST = route<{ id: string }>("responder", async ({ params, user }) =>
+  acknowledgePage(params.id, { via: "app", actor: user }),
+);

@@ -49,11 +49,17 @@ export async function wipeAll(prisma: any): Promise<void> {
   await prisma.escalationTarget.deleteMany();
   await prisma.escalationLevel.deleteMany();
   await prisma.shift.deleteMany();
+  await prisma.scheduleMember.deleteMany();
   await prisma.schedule.deleteMany();
   await prisma.runbook.deleteMany();
   await prisma.maintenanceWindow.deleteMany();
   await prisma.service.deleteMany();
   await prisma.escalationPolicy.deleteMany();
+  await prisma.slo.deleteMany();
+  await prisma.apiKey.deleteMany();
+  await prisma.session.deleteMany();
+  await prisma.passwordToken.deleteMany();
+  await prisma.auditLog.deleteMany();
   await prisma.user.deleteMany();
   await prisma.setting.deleteMany();
 }

@@ -1,15 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { route, readJson, badRequest } from "@/lib/api";
 
-export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const body = await req.json();
-  if (body.action !== "cancel") {
-    return NextResponse.json({ error: "only { action: 'cancel' } is supported" }, { status: 400 });
-  }
-  const window = await prisma.maintenanceWindow.update({
-    where: { id },
-    data: { cancelled: true },
-  });
-  return NextResponse.json(window);
-}
+export const PATCH = route<{ id: string }>("responder", async ({ req, params }) => {
+  const body = await readJson(req);
+  if (body.action !== "cancel") throw badRequest("only { action: 'cancel' } is supported");
+  return prisma.maintenanceWindow.update({ where: { id: params.id }, data: { cancelled: true } });
+});

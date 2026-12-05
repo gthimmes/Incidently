@@ -1,21 +1,22 @@
-import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { route, readJson, badRequest, notFound } from "@/lib/api";
 
-export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const body = await req.json();
+export const PUT = route<{ id: string }>("admin", async ({ req, params }) => {
+  const body = await readJson(req);
   const targetPct = Number(body.targetPct);
   const windowDays = Number(body.windowDays ?? 30);
   if (!Number.isFinite(targetPct) || targetPct <= 0 || targetPct >= 100) {
-    return NextResponse.json({ error: "targetPct must be between 0 and 100" }, { status: 400 });
+    throw badRequest("targetPct must be between 0 and 100");
   }
-  const service = await prisma.service.findUnique({ where: { id } });
-  if (!service) return NextResponse.json({ error: "unknown service" }, { status: 404 });
+  if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 365) {
+    throw badRequest("windowDays must be between 1 and 365");
+  }
+  const service = await prisma.service.findUnique({ where: { id: params.id } });
+  if (!service) throw notFound("unknown service");
 
-  const slo = await prisma.slo.upsert({
-    where: { serviceId: id },
-    create: { serviceId: id, targetPct, windowDays },
+  return prisma.slo.upsert({
+    where: { serviceId: params.id },
+    create: { serviceId: params.id, targetPct, windowDays },
     update: { targetPct, windowDays },
   });
-  return NextResponse.json(slo);
-}
+});

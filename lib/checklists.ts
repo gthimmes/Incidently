@@ -96,15 +96,12 @@ export async function instantiateChecklist(incidentId: string, severity: string)
   return template.items.length;
 }
 
-export async function toggleChecklistItem(itemId: string, done: boolean, actorId?: string) {
+export async function toggleChecklistItem(itemId: string, done: boolean, actor: { id: string; name: string } | null = null) {
   const item = await prisma.checklistItem.findUniqueOrThrow({ where: { id: itemId } });
-  const actor = actorId
-    ? await prisma.user.findUniqueOrThrow({ where: { id: actorId } })
-    : await prisma.user.findFirstOrThrow({ where: { role: "admin" } });
   const updated = await prisma.checklistItem.update({
     where: { id: itemId },
     data: done
-      ? { done: true, doneAt: new Date(), doneById: actor.id }
+      ? { done: true, doneAt: new Date(), doneById: actor?.id ?? null }
       : { done: false, doneAt: null, doneById: null },
   });
   if (done && !item.done) {
@@ -113,7 +110,7 @@ export async function toggleChecklistItem(itemId: string, done: boolean, actorId
         incidentId: item.incidentId,
         kind: "checklist",
         message: `Checklist: “${item.text}” — done`,
-        userId: actor.id,
+        userId: actor?.id,
       },
     });
   }

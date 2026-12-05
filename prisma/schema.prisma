@@ -21,7 +21,14 @@ model User {
   avatarColor  String   @default("#6366f1")
   timezone     String   @default("America/Denver")
   createdAt    DateTime @default(now())
+  // Authentication. passwordHash is null for SSO-only or not-yet-invited users.
+  passwordHash String?
+  active       Boolean  @default(true) // deactivated users cannot sign in and are never paged
+  lastLoginAt  DateTime?
 
+  sessions         Session[]
+  passwordTokens   PasswordToken[]
+  scheduleMembers  ScheduleMember[]
   incidentRoles    IncidentRole[]
   statusUpdates    StatusUpdate[]
   events           IncidentEvent[]
@@ -31,6 +38,47 @@ model User {
   notifications    Notification[]
   pages            Page[]
   checklistItems   ChecklistItem[] @relation("doneBy")
+}
+
+// Server-side sessions. The cookie holds a random token; only its SHA-256
+// hash is stored, so a database leak does not leak usable sessions.
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+  userAgent  String?
+
+  @@index([userId])
+}
+
+// One-time links for accepting an invite or resetting a password.
+model PasswordToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String // invite | reset
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+// Who changed what in configuration (users, services, on-call, integrations).
+// Incident activity is recorded on the incident timeline instead.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actorName String
+  action    String // e.g. user.created, service.updated, apikey.revoked
+  target    String? // human-readable subject
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 // ─── Services ────────────────────────────────────────────────────────────────
@@ -68,7 +116,8 @@ model Incident {
   acknowledgedAt DateTime?
   mitigatedAt DateTime?
   resolvedAt  DateTime?
-  slackChannel String? // simulated dedicated channel name
+  slackChannel String? // dedicated channel name (only set when a real Slack channel was created)
+  slackChannelId String? // Slack channel id, for posting updates
 
   serviceId String?
   service   Service? @relation(fields: [serviceId], references: [id])
@@ -130,11 +179,29 @@ model Schedule {
   description String?
   timezone    String  @default("America/Denver")
   rotationDays Int    @default(7)
+  // The rotation is computed, not stored: member N is on call during the
+  // Nth rotationDays-long slot counted from rotationStart, repeating forever.
+  rotationStart DateTime @default(now())
 
+  members           ScheduleMember[]
   shifts            Shift[]
   escalationTargets EscalationTarget[]
 }
 
+// Ordered rotation membership for a schedule.
+model ScheduleMember {
+  id         String   @id @default(cuid())
+  scheduleId String
+  schedule   Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  position   Int
+
+  @@unique([scheduleId, position])
+}
+
+// Explicit shifts take priority over the computed rotation: these are
+// overrides ("I've got it tonight") and one-off cover.
 model Shift {
   id         String   @id @default(cuid())
   scheduleId String
@@ -185,9 +252,12 @@ model Page {
   userId     String
   user       User      @relation(fields: [userId], references: [id])
   level      Int       @default(1)
+  cycle      Int       @default(1) // which pass through the policy (see EscalationPolicy.repeatCount)
   status     String    @default("pending") // pending | acknowledged | timed_out | resolved
   sentAt     DateTime  @default(now())
   ackedAt    DateTime?
+  ackedVia   String? // app | link | sms | voice
+  ackToken   String?   @unique // secret in the acknowledge link sent by SMS/email
 
   notifications Notification[]
 }
@@ -201,6 +271,8 @@ model Notification {
   body       String
   status     String   @default("sent") // queued | sent | delivered | failed | simulated
   provider   String   @default("simulator") // simulator | twilio | smtp | slack
+  error      String? // provider error when status is failed
+  providerId String? // provider message id (Twilio SID, SMTP message id)
   userId     String?
   user       User?    @relation(fields: [userId], references: [id])
   incidentId String?
@@ -394,6 +466,8 @@ model WebhookDelivery {
   statusCode     Int?
   error          String?
   durationMs     Int?
+  attempt        Int      @default(1)
+  nextRetryAt    DateTime? // set on failure while automatic retries remain
   createdAt      DateTime @default(now())
 }
 

@@ -1,30 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
-import { ingestAlert, getIngestToken, type IngestPayload } from "@/lib/alerts";
+import { NextResponse } from "next/server";
+import { ingestAlert, ingestTokenValid, type IngestPayload } from "@/lib/alerts";
+import { publicRoute, readJson, badRequest, ApiError } from "@/lib/api";
 
 // Webhook for monitoring tools. Authenticate with the ingest token via
 // `Authorization: Bearer <token>`, `X-Incidently-Token: <token>`, or a
 // `?token=` query param (for tools that can't set headers).
-export async function POST(req: NextRequest) {
-  const token = await getIngestToken();
+export const POST = publicRoute(async ({ req }) => {
   const supplied =
     req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ??
     req.headers.get("x-incidently-token") ??
-    req.nextUrl.searchParams.get("token") ??
-    "";
-  if (supplied !== token) {
-    return NextResponse.json({ error: "invalid ingest token" }, { status: 401 });
-  }
+    req.nextUrl.searchParams.get("token");
+  if (!(await ingestTokenValid(supplied))) throw new ApiError(401, "invalid ingest token");
 
-  let body: IngestPayload;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
-  }
-  if (!body.title) {
-    return NextResponse.json({ error: "title is required" }, { status: 400 });
-  }
+  const body = await readJson(req);
+  if (typeof body.title !== "string" || !body.title.trim()) throw badRequest("title is required");
 
-  const result = await ingestAlert(body);
+  const result = await ingestAlert(body as IngestPayload);
   return NextResponse.json(result, { status: 202 });
-}
+});

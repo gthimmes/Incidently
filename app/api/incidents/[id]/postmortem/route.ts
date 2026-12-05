@@ -1,20 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { route, readJson, oneOf, badRequest } from "@/lib/api";
+import { PM_STATUSES } from "@/lib/constants";
 
-export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const body = await req.json();
-  const fields = [
-    "status", "summary", "impact", "rootCause", "timelineNotes",
-    "whatWentWell", "whatWentPoorly", "whereWeGotLucky",
-  ] as const;
+const TEXT_FIELDS = [
+  "summary", "impact", "rootCause", "timelineNotes",
+  "whatWentWell", "whatWentPoorly", "whereWeGotLucky",
+] as const;
+
+export const PUT = route<{ id: string }>("responder", async ({ req, params }) => {
+  const body = await readJson(req);
   const patch: Record<string, string> = {};
-  for (const f of fields) if (typeof body[f] === "string") patch[f] = body[f];
+  for (const f of TEXT_FIELDS) {
+    if (typeof body[f] === "string") {
+      if ((body[f] as string).length > 20_000) throw badRequest(`${f} is too long`);
+      patch[f] = body[f] as string;
+    }
+  }
+  const status = oneOf(body, "status", Object.keys(PM_STATUSES));
+  if (status) patch.status = status;
 
-  const pm = await prisma.postmortem.upsert({
-    where: { incidentId: id },
-    create: { incidentId: id, ...patch },
+  await prisma.incident.findUniqueOrThrow({ where: { id: params.id }, select: { id: true } });
+  return prisma.postmortem.upsert({
+    where: { incidentId: params.id },
+    create: { incidentId: params.id, ...patch },
     update: patch,
   });
-  return NextResponse.json(pm);
-}
+});

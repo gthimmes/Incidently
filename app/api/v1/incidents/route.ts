@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const body = await req.json().catch(() => null);
-  if (!body?.title || !body?.severity) {
+  if (typeof body?.title !== "string" || !body.title.trim() || !body?.severity) {
     return NextResponse.json({ error: "title and severity are required" }, { status: 400 });
   }
   if (!["sev0", "sev1", "sev2", "sev3", "sev4"].includes(body.severity)) {
@@ -60,10 +60,12 @@ export async function POST(req: NextRequest) {
   }
 
   const incident = await declareIncident({
-    title: body.title,
-    summary: body.summary,
+    title: body.title.trim().slice(0, 200),
+    summary: typeof body.summary === "string" ? body.summary.slice(0, 4000) : undefined,
     severity: body.severity,
     serviceId,
+    visibility: body.visibility === "internal" ? "internal" : "public",
+    source: `API key "${auth.keyName}"`,
   });
   const full = await prisma.incident.findUniqueOrThrow({
     where: { id: incident.id },

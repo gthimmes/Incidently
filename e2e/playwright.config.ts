@@ -1,3 +1,4 @@
+import path from "path";
 import { defineConfig } from "@playwright/test";
 
 // E2E suite: real browser against the real app + database.
@@ -12,12 +13,14 @@ export default defineConfig({
   retries: 0,
   use: {
     baseURL: process.env.APP_URL || "http://localhost:3000",
+    // signed in as the seeded admin (see global-setup); auth specs opt out
+    storageState: path.resolve(__dirname, ".auth", "admin.json"),
     trace: "retain-on-failure",
     viewport: { width: 1280, height: 900 },
   },
   webServer: {
     command: "npm run dev",
-    url: process.env.APP_URL || "http://localhost:3000",
+    url: `${process.env.APP_URL || "http://localhost:3000"}/api/health`,
     reuseExistingServer: true,
     timeout: 90_000,
   },

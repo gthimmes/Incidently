@@ -17,7 +17,8 @@ describe("help route context", () => {
   });
 
   it("every top-level app route has a curated context (not the fallback)", () => {
-    const appDir = join(__dirname, "..", "..", "app");
+    // signed-in pages live in the (app) route group
+    const appDir = join(__dirname, "..", "..", "app", "(app)");
     const routes = readdirSync(appDir, { withFileTypes: true })
       .filter((d) => d.isDirectory() && d.name !== "api")
       .filter((d) => existsSync(join(appDir, d.name, "page.tsx")))

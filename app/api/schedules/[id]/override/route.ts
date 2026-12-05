@@ -1,32 +1,32 @@
-import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { whoIsOnCall } from "@/lib/escalation";
+import { route, readJson, badRequest } from "@/lib/api";
+import { audit } from "@/lib/audit";
 
 // Take an on-call override: creates a shift for the chosen user starting
-// now. whoIsOnCall picks the most-recently-started active shift, so the
-// override naturally wins over the underlying rotation, which resumes
+// now. Explicit shifts beat the computed rotation, which resumes
 // automatically when the override ends.
-export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const body = await req.json();
-  if (!body.userId || !body.hours) {
-    return NextResponse.json({ error: "userId and hours required" }, { status: 400 });
-  }
-  const hours = Math.min(Math.max(Number(body.hours), 1), 24 * 14);
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: body.userId } });
-  const previous = await whoIsOnCall(id);
+export const POST = route<{ id: string }>("responder", async ({ req, params, user }) => {
+  const body = await readJson(req);
+  if (!body.userId || !body.hours) throw badRequest("userId and hours required");
+  const hours = Math.min(Math.max(Math.round(Number(body.hours)) || 1, 1), 24 * 14);
+  const schedule = await prisma.schedule.findUniqueOrThrow({ where: { id: params.id } });
+  const target = await prisma.user.findUniqueOrThrow({ where: { id: String(body.userId) } });
+  if (!target.active) throw badRequest(`${target.name} is deactivated`);
+  const previous = await whoIsOnCall(params.id);
 
   const shift = await prisma.shift.create({
     data: {
-      scheduleId: id,
-      userId: user.id,
+      scheduleId: params.id,
+      userId: target.id,
       startsAt: new Date(),
       endsAt: new Date(Date.now() + hours * 3600_000),
     },
   });
+  await audit(user, "oncall.override", schedule.name, `${target.name} for ${hours}h`);
 
-  return NextResponse.json({
+  return {
     shift,
-    message: `${user.name} is now on call${previous ? ` (overriding ${previous.name})` : ""} for ${hours}h`,
-  });
-}
+    message: `${target.name} is now on call${previous && previous.id !== target.id ? ` (overriding ${previous.name})` : ""} for ${hours}h`,
+  };
+});

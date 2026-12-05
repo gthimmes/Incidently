@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { Avatar } from "@/components/ui";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: "M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10" },
@@ -15,11 +16,21 @@ const NAV = [
   { href: "/services", label: "Services", icon: "M5 12H3l9-9 9 9h-2M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7M9 21V12h6v9" },
   { href: "/analytics", label: "Analytics", icon: "M9 19v-6m4 6V9m4 10V5M5 19h16" },
   { href: "/status", label: "Status Page", icon: "M13 10V3L4 14h7v7l9-11h-7z" },
-  { href: "/settings", label: "Settings", icon: "M10.3 4.3a1.7 1.7 0 013.4 0 1.7 1.7 0 002.6 1.1 1.7 1.7 0 012.4 2.4 1.7 1.7 0 001 2.5 1.7 1.7 0 010 3.4 1.7 1.7 0 00-1 2.6 1.7 1.7 0 01-2.4 2.4 1.7 1.7 0 00-2.6 1 1.7 1.7 0 01-3.4 0 1.7 1.7 0 00-2.5-1 1.7 1.7 0 01-2.4-2.4 1.7 1.7 0 00-1.1-2.6 1.7 1.7 0 010-3.4 1.7 1.7 0 001.1-2.5 1.7 1.7 0 012.4-2.4 1.7 1.7 0 002.5-1.1z M15 12a3 3 0 11-6 0 3 3 0 016 0z" },
+  { href: "/team", label: "Team", icon: "M17 20h5v-2a3 3 0 00-5.4-1.8M17 20H7m10 0v-2a5 5 0 00-10 0v2m0 0H2v-2a3 3 0 015.4-1.8M15 7a3 3 0 11-6 0 3 3 0 016 0z" },
+  { href: "/settings", label: "Settings", adminOnly: true, icon: "M10.3 4.3a1.7 1.7 0 013.4 0 1.7 1.7 0 002.6 1.1 1.7 1.7 0 012.4 2.4 1.7 1.7 0 001 2.5 1.7 1.7 0 010 3.4 1.7 1.7 0 00-1 2.6 1.7 1.7 0 01-2.4 2.4 1.7 1.7 0 00-2.6 1 1.7 1.7 0 01-3.4 0 1.7 1.7 0 00-2.5-1 1.7 1.7 0 01-2.4-2.4 1.7 1.7 0 00-1.1-2.6 1.7 1.7 0 010-3.4 1.7 1.7 0 001.1-2.5 1.7 1.7 0 012.4-2.4 1.7 1.7 0 002.5-1.1z M15 12a3 3 0 11-6 0 3 3 0 016 0z" },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ user }: { user: { name: string; role: string; avatarColor: string } }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const canDeclare = user.role !== "observer";
+
+  async function signOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/login");
+    router.refresh();
+  }
+
   return (
     <aside className="w-56 shrink-0 border-r border-line bg-panel/60 flex flex-col h-screen sticky top-0">
       <div className="px-5 py-5 flex items-center gap-2.5">
@@ -31,17 +42,19 @@ export default function Sidebar() {
         <span className="font-bold text-[17px] tracking-tight">Incidently</span>
       </div>
 
-      <div className="px-3 pb-3">
-        <Link href="/incidents/declare" className="btn btn-danger w-full justify-center pulse-live">
-          <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          Declare Incident
-        </Link>
-      </div>
+      {canDeclare && (
+        <div className="px-3 pb-3">
+          <Link href="/incidents/declare" className="btn btn-danger w-full justify-center pulse-live">
+            <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Declare Incident
+          </Link>
+        </div>
+      )}
 
       <nav className="flex-1 px-3 space-y-0.5 overflow-y-auto">
-        {NAV.map((item) => {
+        {NAV.filter((item) => !item.adminOnly || user.role === "admin").map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           return (
             <Link
@@ -60,8 +73,17 @@ export default function Sidebar() {
         })}
       </nav>
 
-      <div className="px-5 py-4 border-t border-line text-[11px] text-dim/70">
-        Incidently · response in seconds
+      <div className="px-3 py-3 border-t border-line flex items-center gap-2.5">
+        <Link href="/profile" className="flex items-center gap-2.5 min-w-0 flex-1 rounded-lg px-2 py-1.5 hover:bg-elevated" title="Your profile">
+          <Avatar name={user.name} color={user.avatarColor} size={28} />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium truncate" data-testid="current-user">{user.name}</span>
+            <span className="block text-[11px] text-dim capitalize">{user.role}</span>
+          </span>
+        </Link>
+        <button onClick={signOut} className="text-dim hover:text-ink text-xs px-2 py-1.5 rounded-lg hover:bg-elevated" title="Sign out">
+          Sign out
+        </button>
       </div>
     </aside>
   );

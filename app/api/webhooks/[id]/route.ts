@@ -1,20 +1,19 @@
-import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { route, readJson, badRequest } from "@/lib/api";
+import { audit } from "@/lib/audit";
 
-export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const body = await req.json();
-  if (typeof body.active !== "boolean") {
-    return NextResponse.json({ error: "active (boolean) required" }, { status: 400 });
-  }
-  const sub = await prisma.webhookSubscription.update({ where: { id }, data: { active: body.active } });
+export const PATCH = route<{ id: string }>("admin", async ({ req, params, user }) => {
+  const body = await readJson(req);
+  if (typeof body.active !== "boolean") throw badRequest("active (boolean) required");
+  const sub = await prisma.webhookSubscription.update({ where: { id: params.id }, data: { active: body.active } });
+  await audit(user, body.active ? "webhook.resumed" : "webhook.paused", sub.name);
   const safe: Partial<typeof sub> = { ...sub };
   delete safe.secret;
-  return NextResponse.json(safe);
-}
+  return safe;
+});
 
-export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  await prisma.webhookSubscription.delete({ where: { id } });
-  return NextResponse.json({ ok: true });
-}
+export const DELETE = route<{ id: string }>("admin", async ({ params, user }) => {
+  const sub = await prisma.webhookSubscription.delete({ where: { id: params.id } });
+  await audit(user, "webhook.deleted", sub.name);
+  return { ok: true };
+});

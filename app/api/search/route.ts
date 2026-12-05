@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { route } from "@/lib/api";
 import { prisma } from "@/lib/db";
 
-export async function GET(req: NextRequest) {
+export const GET = route("observer", async ({ req }) => {
   const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
   if (q.length < 2) return NextResponse.json({ results: [] });
 
@@ -85,4 +86,4 @@ export async function GET(req: NextRequest) {
       })),
     ],
   });
-}
+});

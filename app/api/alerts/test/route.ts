@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
 import { ingestAlert } from "@/lib/alerts";
+import { route, notFound } from "@/lib/api";
+import { demoToolsEnabled } from "@/lib/config";
 
 // Demo helper: fire a realistic sample alert through the real ingestion
 // pipeline (dedup and promotion rules included), as if a monitoring tool
@@ -43,10 +44,11 @@ const SAMPLES = {
   ],
 };
 
-export async function POST(req: NextRequest) {
+export const POST = route("responder", async ({ req }) => {
+  // sample alerts declare real incidents and page real people — demo tooling only
+  if (!demoToolsEnabled()) throw notFound("test alerts are disabled in production");
   const { kind } = await req.json().catch(() => ({ kind: "warning" }));
   const pool = kind === "critical" ? SAMPLES.critical : SAMPLES.warning;
   const sample = pool[Math.floor(Math.random() * pool.length)];
-  const result = await ingestAlert({ ...sample, source: "test" });
-  return NextResponse.json(result);
-}
+  return ingestAlert({ ...sample, source: "test" });
+});

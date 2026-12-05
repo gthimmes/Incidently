@@ -17,10 +17,13 @@ const ROOT = path.resolve(__dirname, "../..");
 let prisma: any;
 let ingestToken: string;
 
+// Session cookie for the seeded admin; every internal route requires sign-in.
+let cookie = "";
+
 async function api(pathname: string, init?: RequestInit): Promise<{ status: number; body: any }> {
   const res = await fetch(`${BASE}${pathname}`, {
-    headers: { "Content-Type": "application/json" },
     ...init,
+    headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}), ...init?.headers },
   });
   let body: any = null;
   try {
@@ -41,12 +44,25 @@ function reseed() {
   execSync("npx tsx prisma/seed.ts", { cwd: ROOT, stdio: "pipe" });
 }
 
+const SEED_PASSWORD = process.env.SEED_PASSWORD || "incidently-demo";
+
+/** Signs in and returns the session cookie ("name=value"). */
+async function signIn(email: string): Promise<string> {
+  const res = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password: SEED_PASSWORD }),
+  });
+  if (!res.ok) throw new Error(`sign-in as ${email} failed: ${res.status}`);
+  return (res.headers.get("set-cookie") ?? "").split(";")[0];
+}
+
 beforeAll(async () => {
   // The integration suite talks to the same db as the server — no override.
   delete process.env.DATABASE_URL;
 
   try {
-    const health = await fetch(BASE, { signal: AbortSignal.timeout(5000) });
+    const health = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(5000) });
     if (!health.ok) throw new Error(`server responded ${health.status}`);
   } catch (e) {
     throw new Error(
@@ -55,6 +71,7 @@ beforeAll(async () => {
   }
 
   reseed();
+  cookie = await signIn("glenn.thimmes@aiwyn.ai");
   ({ prisma } = await import("@/lib/db"));
   const { getIngestToken } = await import("@/lib/alerts");
   ingestToken = await getIngestToken();
@@ -102,7 +119,8 @@ describe("incidents", () => {
     expect(incident.events.some((e: any) => e.kind === "declared")).toBe(true);
     expect(incident.pages.length).toBeGreaterThan(0);
     expect(incident.pages[0].notifications.length).toBeGreaterThan(0);
-    expect(incident.slackChannel).toMatch(/^#inc-\d+-/);
+    // no Slack bot token in tests, so no channel is claimed to exist
+    expect(incident.slackChannel).toBeNull();
 
     // sev2 on the service degrades the status page
     const fresh = await prisma.service.findUniqueOrThrow({ where: { id: service.id } });
@@ -516,7 +534,7 @@ describe("SLO config + CSV export", () => {
   });
 
   it("exports incident history as CSV with lifecycle columns", async () => {
-    const res = await fetch(`${BASE}/api/export/incidents`);
+    const res = await fetch(`${BASE}/api/export/incidents`, { headers: { Cookie: cookie } });
     expect(res.headers.get("content-type")).toContain("text/csv");
     expect(res.headers.get("content-disposition")).toContain("attachment");
     const text = await res.text();

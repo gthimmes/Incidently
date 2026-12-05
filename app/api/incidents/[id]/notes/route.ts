@@ -1,16 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getDefaultActor } from "@/lib/actions";
+import { route, readJson, requiredStr } from "@/lib/api";
 
-export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const body = await req.json();
-  if (!body.message) return NextResponse.json({ error: "message required" }, { status: 400 });
-  const actor = body.actorId
-    ? await prisma.user.findUniqueOrThrow({ where: { id: body.actorId } })
-    : await getDefaultActor();
+export const POST = route<{ id: string }>("responder", async ({ req, params, user }) => {
+  const body = await readJson(req);
+  const message = requiredStr(body, "message", 4000);
+  await prisma.incident.findUniqueOrThrow({ where: { id: params.id }, select: { id: true } });
   const event = await prisma.incidentEvent.create({
-    data: { incidentId: id, kind: "note", message: body.message, userId: actor.id },
+    data: { incidentId: params.id, kind: "note", message, userId: user.id },
   });
   return NextResponse.json(event, { status: 201 });
-}
+});

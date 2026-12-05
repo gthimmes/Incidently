@@ -152,10 +152,10 @@ describe("alert ingestion", () => {
     expect(incident.severity).toBe("sev1");
     expect(incident.pages).toHaveLength(1);
     expect(incident.pages[0].userId).toBe(alice.id); // resolved via the schedule
-    // paging fanned out (sms + voice for sev1, email, push)
+    // paging fanned out (sms + voice for sev1, email)
     const notifications = await prisma.notification.findMany({ where: { pageId: incident.pages[0].id } });
     expect(notifications.map((n: { channel: string }) => n.channel).sort()).toEqual(
-      ["email", "push", "sms", "voice"],
+      ["email", "sms", "voice"],
     );
   });
 
@@ -254,8 +254,8 @@ describe("on-call and escalation", () => {
 
 describe("incident lifecycle", () => {
   it("declare stamps roles, timeline, service status, and pages level 1", async () => {
-    const { tier1 } = await fixtures();
-    const incident = await declareIncident({ title: "Big outage", severity: "sev1", serviceId: tier1.id });
+    const { tier1, alice } = await fixtures();
+    const incident = await declareIncident({ title: "Big outage", severity: "sev1", serviceId: tier1.id, actor: alice });
 
     const roles = await prisma.incidentRole.findMany({ where: { incidentId: incident.id } });
     expect(roles.map((r: { role: string }) => r.role)).toContain("commander");

@@ -5,7 +5,7 @@ import { test, expect } from "@playwright/test";
 test.describe("surfaces", () => {
   test("public status page shows banner, components, and active incidents", async ({ page }) => {
     await page.goto("/status");
-    await expect(page.getByRole("heading", { name: "Aiwyn System Status" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /System Status$/ })).toBeVisible();
     // seeded payments incident keeps the page in a non-operational state
     await expect(page.getByText("Elevated error rates on Payments Pipeline")).toBeVisible();
     await expect(page.getByText("COMPONENTS")).toBeVisible();

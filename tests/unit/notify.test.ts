@@ -61,7 +61,7 @@ describe("send()", () => {
     process.env.TWILIO_ACCOUNT_SID = "AC123";
     process.env.TWILIO_AUTH_TOKEN = "tok";
     process.env.TWILIO_FROM_NUMBER = "+15559998888";
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ sid: "SM123" }) });
     vi.stubGlobal("fetch", fetchMock);
 
     const n = await send({ channel: "sms", recipient: "+15550001111", body: "page!" });
@@ -82,7 +82,7 @@ describe("send()", () => {
     process.env.TWILIO_ACCOUNT_SID = "AC123";
     process.env.TWILIO_AUTH_TOKEN = "tok";
     process.env.TWILIO_FROM_NUMBER = "+15559998888";
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ sid: "SM123" }) });
     vi.stubGlobal("fetch", fetchMock);
 
     await send({ channel: "voice", recipient: "+15550001111", body: "alert <script> & co" });
@@ -98,14 +98,15 @@ describe("send()", () => {
     process.env.TWILIO_ACCOUNT_SID = "AC123";
     process.env.TWILIO_AUTH_TOKEN = "tok";
     process.env.TWILIO_FROM_NUMBER = "+15559998888";
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ message: "Invalid number", code: 21211 }) }));
 
     const n = await send({ channel: "sms", recipient: "+15550001111", body: "x" });
     expect(n.status).toBe("failed");
     expect(n.provider).toBe("twilio");
+    expect(n.error).toContain("Invalid number"); // the provider's reason is kept for the feed
   });
 
-  it("email/slack/push always go through the simulator even with Twilio configured", async () => {
+  it("email goes through the simulator when SMTP is not configured, even with Twilio live", async () => {
     process.env.TWILIO_ACCOUNT_SID = "AC123";
     process.env.TWILIO_AUTH_TOKEN = "tok";
     process.env.TWILIO_FROM_NUMBER = "+15559998888";
@@ -119,7 +120,7 @@ describe("send()", () => {
 });
 
 describe("pageUser()", () => {
-  it("sev1 fans out to sms + voice + email + push", async () => {
+  it("sev1 fans out to sms + voice + email", async () => {
     const user = await makeUser();
     const incident = await makeIncident("sev1");
     const page = await prisma.page.create({ data: { incidentId: incident.id, userId: user.id } });
@@ -134,7 +135,7 @@ describe("pageUser()", () => {
     });
 
     const channels = (await prisma.notification.findMany()).map((n: any) => n.channel).sort();
-    expect(channels).toEqual(["email", "push", "sms", "voice"]);
+    expect(channels).toEqual(["email", "sms", "voice"]);
   });
 
   it("sev0 gets the full fan-out including voice, like sev1", async () => {
@@ -152,7 +153,7 @@ describe("pageUser()", () => {
     });
 
     const channels = (await prisma.notification.findMany()).map((n: any) => n.channel).sort();
-    expect(channels).toEqual(["email", "push", "sms", "voice"]);
+    expect(channels).toEqual(["email", "sms", "voice"]);
   });
 
   it("sev3 skips the voice call", async () => {
@@ -170,10 +171,10 @@ describe("pageUser()", () => {
     });
 
     const channels = (await prisma.notification.findMany()).map((n: any) => n.channel).sort();
-    expect(channels).toEqual(["email", "push", "sms"]);
+    expect(channels).toEqual(["email", "sms"]);
   });
 
-  it("a user without a phone still gets email + push", async () => {
+  it("a user without a phone still gets email", async () => {
     const user = await makeUser({ phone: null, email: "nophone@test.dev" });
     const incident = await makeIncident("sev1");
     const page = await prisma.page.create({ data: { incidentId: incident.id, userId: user.id } });
@@ -188,7 +189,7 @@ describe("pageUser()", () => {
     });
 
     const channels = (await prisma.notification.findMany()).map((n: any) => n.channel).sort();
-    expect(channels).toEqual(["email", "push"]);
+    expect(channels).toEqual(["email"]);
   });
 
   it("notification body carries the incident number and severity", async () => {

@@ -26,10 +26,10 @@ export async function verifyApiKey(token: string | null | undefined) {
 }
 
 /** Auth guard for /api/v1 route handlers. */
-export async function requireApiKey(req: Request): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+export async function requireApiKey(req: Request): Promise<{ ok: true; keyName: string } | { ok: false; status: number; error: string }> {
   const auth = req.headers.get("authorization") ?? "";
   const token = auth.replace(/^Bearer\s+/i, "");
   const key = await verifyApiKey(token);
   if (!key) return { ok: false, status: 401, error: "invalid or revoked API key" };
-  return { ok: true };
+  return { ok: true, keyName: key.name };
 }

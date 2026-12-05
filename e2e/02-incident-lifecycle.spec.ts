@@ -19,7 +19,7 @@ test.describe.serial("incident lifecycle", () => {
     incidentUrl = page.url();
 
     await expect(page.getByRole("heading", { name: "E2E: gateway meltdown" })).toBeVisible();
-    await expect(page.getByText("Paged level 1: Maya Rodriguez (SMS · voice · email · push)")).toBeVisible();
+    await expect(page.getByText("Paged level 1: Maya Rodriguez (SMS · voice · email)")).toBeVisible();
     await expect(page.getByText("Awaiting ack")).toBeVisible();
     // runbook for Public API surfaced automatically
     await expect(page.getByRole("link", { name: /gateway 5xx \/ health-check failures/ })).toBeVisible();
@@ -28,7 +28,7 @@ test.describe.serial("incident lifecycle", () => {
   test("acknowledge the page", async ({ page }) => {
     await page.goto(incidentUrl);
     await page.getByRole("button", { name: "Ack", exact: true }).click();
-    await expect(page.getByText("Maya Rodriguez acknowledged the page")).toBeVisible();
+    await expect(page.getByText("Glenn Thimmes acknowledged the page for Maya Rodriguez")).toBeVisible();
     // the page status inside the Pages panel flips to Acknowledged
     await expect(
       page.locator("section", { hasText: "Pages" }).getByText("Acknowledged", { exact: true }),

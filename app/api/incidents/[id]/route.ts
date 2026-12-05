@@ -1,28 +1,39 @@
-import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { changeIncidentStatus, getDefaultActor } from "@/lib/actions";
-import { SEVERITIES } from "@/lib/constants";
+import {
+  changeIncidentSeverity,
+  changeIncidentStatus,
+  updateIncidentDetails,
+  SEVERITY_KEYS,
+  STATUS_KEYS,
+  VISIBILITIES,
+} from "@/lib/actions";
+import { route, readJson, oneOf, str, badRequest } from "@/lib/api";
 
-export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const body = await req.json();
+export const PATCH = route<{ id: string }>("responder", async ({ req, params, user }) => {
+  const body = await readJson(req);
+  const status = oneOf(body, "status", STATUS_KEYS);
+  const severity = oneOf(body, "severity", SEVERITY_KEYS);
+  const visibility = oneOf(body, "visibility", VISIBILITIES);
+  const title = str(body, "title", { max: 200 });
+  const hasDetails = title !== undefined || visibility !== undefined || "summary" in body || "serviceId" in body;
+  if (!status && !severity && !hasDetails) throw badRequest("nothing to update");
 
-  if (body.status) {
-    const incident = await changeIncidentStatus(id, body.status, body.actorId);
-    return NextResponse.json(incident);
+  await prisma.incident.findUniqueOrThrow({ where: { id: params.id }, select: { id: true } });
+
+  if (hasDetails) {
+    await updateIncidentDetails(
+      params.id,
+      {
+        title,
+        visibility,
+        summary: "summary" in body ? (str(body, "summary", { max: 4000 }) ?? null) : undefined,
+        serviceId: "serviceId" in body ? (str(body, "serviceId") ?? null) : undefined,
+      },
+      user,
+    );
   }
+  if (severity) await changeIncidentSeverity(params.id, severity, user);
+  if (status) await changeIncidentStatus(params.id, status, user);
 
-  if (body.severity) {
-    const actor = await getDefaultActor();
-    const before = await prisma.incident.findUniqueOrThrow({ where: { id } });
-    const incident = await prisma.incident.update({ where: { id }, data: { severity: body.severity } });
-    const from = SEVERITIES[before.severity as keyof typeof SEVERITIES]?.label ?? before.severity;
-    const to = SEVERITIES[body.severity as keyof typeof SEVERITIES]?.label ?? body.severity;
-    await prisma.incidentEvent.create({
-      data: { incidentId: id, kind: "severity_change", message: `Severity changed: ${from} → ${to}`, userId: actor.id },
-    });
-    return NextResponse.json(incident);
-  }
-
-  return NextResponse.json({ error: "nothing to update" }, { status: 400 });
-}
+  return prisma.incident.findUniqueOrThrow({ where: { id: params.id } });
+});

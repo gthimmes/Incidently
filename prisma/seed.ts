@@ -1,9 +1,21 @@
-/* Seed: realistic demo data — users, services, schedules, escalation
-   policies, historical incidents with postmortems, and one live incident. */
+/* Seed: realistic DEMO data — users, services, schedules, escalation
+   policies, historical incidents with postmortems, and one live incident.
+
+   This WIPES the whole database first. It refuses to run when
+   NODE_ENV=production unless you pass --force.
+
+   Every demo user can sign in with the password in SEED_PASSWORD
+   (default "incidently-demo"). */
 import { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
 import { createSqliteAdapter } from "../lib/sqlite-adapter";
 import { DEFAULT_TEMPLATES } from "../lib/checklists";
+import { hashPassword } from "../lib/auth-core";
+
+if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
+  console.error("Refusing to seed: this would erase the production database. Pass --force if you really mean it.");
+  process.exit(1);
+}
 
 const prisma = new PrismaClient({ adapter: createSqliteAdapter() });
 
@@ -35,9 +47,13 @@ async function main() {
   await prisma.escalationTarget.deleteMany();
   await prisma.escalationLevel.deleteMany();
   await prisma.shift.deleteMany();
+  await prisma.scheduleMember.deleteMany();
   await prisma.schedule.deleteMany();
   await prisma.service.deleteMany();
   await prisma.escalationPolicy.deleteMany();
+  await prisma.session.deleteMany();
+  await prisma.passwordToken.deleteMany();
+  await prisma.auditLog.deleteMany();
   await prisma.user.deleteMany();
   await prisma.setting.deleteMany();
 
@@ -51,26 +67,29 @@ async function main() {
     prisma.user.create({ data: { name: "Priya Sharma", email: "priya@aiwyn.ai", phone: "+15555550105", avatarColor: "#06b6d4" } }),
   ]);
   const team = [glenn, maya, dev, sarah, james, priya];
+  const passwordHash = await hashPassword(process.env.SEED_PASSWORD || "incidently-demo");
+  await prisma.user.updateMany({ data: { passwordHash } });
+  // an observer account, to demonstrate read-only access
+  await prisma.user.create({
+    data: { name: "Olivia Observer", email: "olivia@aiwyn.ai", role: "observer", avatarColor: "#64748b", passwordHash },
+  });
 
-  // ── Schedules (weekly rotation, seeded ±4 weeks around now) ──
+  // ── Schedules: weekly rotations, computed forever from the member order ──
+  const rotationStart = new Date(now - 4 * 7 * DAY - 2 * DAY);
   const primarySchedule = await prisma.schedule.create({
-    data: { name: "Platform Primary", description: "First responder rotation for platform services", rotationDays: 7 },
+    data: {
+      name: "Platform Primary", description: "First responder rotation for platform services",
+      rotationDays: 7, rotationStart,
+      members: { create: [maya, dev, sarah, james].map((u, i) => ({ userId: u.id, position: i })) },
+    },
   });
   const secondarySchedule = await prisma.schedule.create({
-    data: { name: "Platform Secondary", description: "Backup rotation — catches unacked pages", rotationDays: 7 },
+    data: {
+      name: "Platform Secondary", description: "Backup rotation — catches unacked pages",
+      rotationDays: 7, rotationStart,
+      members: { create: [glenn, priya].map((u, i) => ({ userId: u.id, position: i })) },
+    },
   });
-  const primaryRotation = [maya, dev, sarah, james];
-  const secondaryRotation = [glenn, priya];
-  for (let w = -4; w <= 4; w++) {
-    const start = new Date(now + w * 7 * DAY - 2 * DAY);
-    const end = new Date(start.getTime() + 7 * DAY);
-    await prisma.shift.create({
-      data: { scheduleId: primarySchedule.id, userId: primaryRotation[((w % 4) + 4) % 4].id, startsAt: start, endsAt: end },
-    });
-    await prisma.shift.create({
-      data: { scheduleId: secondarySchedule.id, userId: secondaryRotation[((w % 2) + 2) % 2].id, startsAt: start, endsAt: end },
-    });
-  }
 
   // ── Escalation policy ──
   const policy = await prisma.escalationPolicy.create({
@@ -118,7 +137,7 @@ async function main() {
         status: "resolved", serviceId: opts.serviceId, declaredAt,
         acknowledgedAt: new Date(declaredAt.getTime() + opts.ackMin * 60_000),
         mitigatedAt: new Date(declaredAt.getTime() + opts.mitigateMin * 60_000),
-        resolvedAt, slackChannel: `#inc-${n}-${opts.title.toLowerCase().split(" ").slice(0, 3).join("-").replace(/[^a-z-]/g, "")}`,
+        resolvedAt,
       },
     });
     await prisma.incidentRole.createMany({
@@ -131,7 +150,7 @@ async function main() {
     const ev = (kind: string, message: string, minOffset: number, userId?: string) =>
       prisma.incidentEvent.create({ data: { incidentId: inc.id, kind, message, userId, createdAt: new Date(declaredAt.getTime() + minOffset * 60_000) } });
     await ev("declared", `Incident declared (${opts.severity.toUpperCase()}) by ${opts.commander.name}`, 0, opts.commander.id);
-    await ev("page_sent", "Paged level 1 via SMS, voice, email, push", 0);
+    await ev("page_sent", "Paged level 1 via SMS, voice, email", 0);
     await ev("page_acked", `${opts.ops.name} acknowledged the page`, opts.ackMin, opts.ops.id);
     await ev("status_change", "Status changed: triage → investigating", opts.ackMin + 2, opts.commander.id);
     await ev("note", "Initial investigation started; checking dashboards and recent deploys", opts.ackMin + 5, opts.ops.id);
@@ -262,7 +281,6 @@ async function main() {
       summary: "Checkout failures reported; payment provider API returning intermittent 502s",
       severity: "sev2", status: "investigating", serviceId: payments.id,
       declaredAt: liveDeclared, acknowledgedAt: new Date(liveDeclared.getTime() + 2 * 60_000),
-      slackChannel: `#inc-${n}-payments-errors`,
     },
   });
   await prisma.incidentRole.createMany({
@@ -310,6 +328,8 @@ async function main() {
   });
   await prisma.setting.create({ data: { key: "jira_mock_counter", value: "110" } });
   await prisma.setting.create({ data: { key: "incident_counter", value: String(n) } });
+  // incidents with no service (or a service without a policy) still page someone
+  await prisma.setting.create({ data: { key: "default_escalation_policy", value: policy.id } });
 
   // ── Runbooks ──
   await prisma.runbook.create({
@@ -450,7 +470,7 @@ async function main() {
     },
   });
 
-  console.log(`Seeded: ${team.length} users, 6 services, ${n - 1000} incidents (1 live), 3 runbooks, 4 alerts, ${Object.keys(DEFAULT_TEMPLATES).length} checklist templates, 1 webhook`);
+  console.log(`Seeded: ${team.length + 1} users, 6 services, ${n - 1000} incidents (1 live), 3 runbooks, 4 alerts, ${Object.keys(DEFAULT_TEMPLATES).length} checklist templates, 1 webhook`);
 }
 
 main()

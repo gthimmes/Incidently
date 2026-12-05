@@ -1,10 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { createApiKey } from "@/lib/apikeys";
+import { route, readJson, requiredStr } from "@/lib/api";
+import { audit } from "@/lib/audit";
 
-export async function GET() {
+export const GET = route("admin", async () => {
   const keys = await prisma.apiKey.findMany({ orderBy: { createdAt: "desc" } });
-  return NextResponse.json({
+  return {
     keys: keys.map((k) => ({
       id: k.id,
       name: k.name,
@@ -13,13 +15,13 @@ export async function GET() {
       lastUsedAt: k.lastUsedAt,
       createdAt: k.createdAt,
     })),
-  });
-}
+  };
+});
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
-  if (!body.name?.trim()) return NextResponse.json({ error: "name required" }, { status: 400 });
-  const key = await createApiKey(body.name.trim());
+export const POST = route("admin", async ({ req, user }) => {
+  const body = await readJson(req);
+  const key = await createApiKey(requiredStr(body, "name", 100));
+  await audit(user, "apikey.created", key.name);
   // the only time the full token ever leaves the server
   return NextResponse.json(key, { status: 201 });
-}
+});

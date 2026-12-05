@@ -99,7 +99,7 @@ describe("toggleChecklistItem", () => {
 
   it("marks done with actor + timestamp and drops a timeline event", async () => {
     const item = await makeItem();
-    const updated = await toggleChecklistItem(item.id, true, admin.id);
+    const updated = await toggleChecklistItem(item.id, true, admin);
     expect(updated.done).toBe(true);
     expect(updated.doneById).toBe(admin.id);
     expect(updated.doneAt).not.toBeNull();
@@ -112,8 +112,8 @@ describe("toggleChecklistItem", () => {
 
   it("unticking clears done state without adding an event", async () => {
     const item = await makeItem();
-    await toggleChecklistItem(item.id, true, admin.id);
-    const updated = await toggleChecklistItem(item.id, false, admin.id);
+    await toggleChecklistItem(item.id, true, admin);
+    const updated = await toggleChecklistItem(item.id, false, admin);
     expect(updated.done).toBe(false);
     expect(updated.doneAt).toBeNull();
     expect(updated.doneById).toBeNull();
@@ -122,15 +122,16 @@ describe("toggleChecklistItem", () => {
 
   it("re-ticking an already-done item does not duplicate the event", async () => {
     const item = await makeItem();
-    await toggleChecklistItem(item.id, true, admin.id);
-    await toggleChecklistItem(item.id, true, admin.id);
+    await toggleChecklistItem(item.id, true, admin);
+    await toggleChecklistItem(item.id, true, admin);
     expect(await prisma.incidentEvent.count({ where: { kind: "checklist" } })).toBe(1);
   });
 
-  it("falls back to the admin user when no actor is given", async () => {
+  it("records no person when the system ticks an item", async () => {
     const item = await makeItem();
     const updated = await toggleChecklistItem(item.id, true);
-    expect(updated.doneById).toBe(admin.id);
+    expect(updated.done).toBe(true);
+    expect(updated.doneById).toBeNull(); // never attributed to an arbitrary admin
   });
 });
 

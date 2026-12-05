@@ -44,3 +44,7 @@ prisma/dev.db-journal
 prisma/test-*.db
 test-results/
 playwright-report/
+e2e/.auth/
+*.db-wal
+*.db-shm
+/data/
