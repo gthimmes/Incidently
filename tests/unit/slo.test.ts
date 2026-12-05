@@ -126,7 +126,7 @@ describe("API keys", () => {
     expect(key.lastUsedAt).not.toBeNull();
 
     // token is not stored in the clear
-    const row = await prisma.apiKey.findUniqueOrThrow({ where: { id: key.id } });
+    const row = await prisma.apiKey.findUniqueOrThrow({ where: { id: key.id }, omit: { keyHash: false } });
     expect(row.keyHash).not.toContain(token.slice(12));
   });
 

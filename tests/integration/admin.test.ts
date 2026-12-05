@@ -135,6 +135,22 @@ describe("signed-out access", () => {
   });
 });
 
+describe("secrets never reach the browser", () => {
+  it("no page ships password hashes, session hashes or acknowledge tokens", async () => {
+    const live = await prisma.incident.findFirstOrThrow({ where: { status: { not: "resolved" } } });
+    const page = await prisma.page.findFirst({ where: { ackToken: { not: null } }, omit: { ackToken: false } });
+    const paths = ["/", "/team", "/profile", "/oncall", "/settings", "/incidents", `/incidents/${live.id}`, "/notifications"];
+    for (const p of paths) {
+      const res = await fetch(`${BASE}${p}`, { headers: { Cookie: admin.cookie } });
+      expect(res.status, p).toBe(200);
+      const html = await res.text();
+      expect(html, `${p} leaks a password hash`).not.toContain("scrypt$");
+      expect(html, `${p} leaks a field name`).not.toMatch(/passwordHash|tokenHash|keyHash/);
+      if (page?.ackToken) expect(html, `${p} leaks an acknowledge token`).not.toContain(page.ackToken);
+    }
+  });
+});
+
 describe("sign-in", () => {
   it("rejects a wrong password with the same message as an unknown user", async () => {
     const wrong = await anon.post("/api/auth/login", { email: "maya@aiwyn.ai", password: "not-the-password" });
@@ -251,7 +267,11 @@ describe("incident handling", () => {
   });
 
   it("the acknowledge link works without signing in, by POST only", async () => {
-    const page = await prisma.page.findFirstOrThrow({ where: { incidentId, status: "pending" }, include: { user: true } });
+    const page = await prisma.page.findFirstOrThrow({
+      where: { incidentId, status: "pending" },
+      include: { user: true },
+      omit: { ackToken: false },
+    });
     // viewing the link does not acknowledge (mail scanners pre-fetch links)
     const view = await fetch(`${BASE}/ack/${page.ackToken}`);
     expect(view.status).toBe(200);
@@ -312,7 +332,7 @@ describe("team administration", () => {
     expect(res.body.inviteLink).toMatch(/\/set-password\/.+/);
     newId = res.body.id;
     inviteLink = res.body.inviteLink;
-    const row = await prisma.user.findUniqueOrThrow({ where: { id: newId } });
+    const row = await prisma.user.findUniqueOrThrow({ where: { id: newId }, omit: { passwordHash: false } });
     expect(row.phone).toBe("+13035550177");
     expect(row.passwordHash).toBeNull();
   });

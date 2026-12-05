@@ -141,13 +141,14 @@ export async function pageOne(opts: {
   level: number;
   cycle: number;
 }) {
+  const ackToken = newAckToken();
   const page = await prisma.page.create({
     data: {
       incidentId: opts.incident.id,
       userId: opts.user.id,
       level: opts.level,
       cycle: opts.cycle,
-      ackToken: newAckToken(),
+      ackToken,
     },
   });
   await pageUser({
@@ -157,7 +158,7 @@ export async function pageOne(opts: {
     severity: opts.incident.severity,
     incidentNumber: opts.incident.number,
     title: opts.incident.title,
-    ackToken: page.ackToken,
+    ackToken,
   });
   return page;
 }

@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 export default async function TeamPage() {
   const me = await requireUser();
   const [users, schedules] = await Promise.all([
-    prisma.user.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] }),
+    // the hash is read only to derive "has a password"; it is not passed to the browser
+    prisma.user.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }], omit: { passwordHash: false } }),
     prisma.schedule.findMany({ select: { id: true, name: true } }),
   ]);
   const onCall = new Map<string, string[]>();

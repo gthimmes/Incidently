@@ -113,13 +113,20 @@ export function clearLoginFailures(key: string): void {
 
 /** Checks credentials. Returns the user, or null (same result for unknown user and wrong password). */
 export async function authenticate(email: string, password: string) {
-  const user = await prisma.user.findUnique({ where: { email: normalizeEmail(email) } });
+  const user = await prisma.user.findUnique({
+    where: { email: normalizeEmail(email) },
+    omit: { passwordHash: false },
+  });
   if (!user || !user.active || !user.passwordHash) {
     // spend comparable time so response timing does not reveal which emails exist
     await scrypt(password, Buffer.alloc(16));
     return null;
   }
-  return (await verifyPassword(password, user.passwordHash)) ? user : null;
+  if (!(await verifyPassword(password, user.passwordHash))) return null;
+  // never hand the hash back to callers
+  const { passwordHash: _hash, ...safe } = user;
+  void _hash;
+  return safe;
 }
 
 // ─── Sessions ───────────────────────────────────────────────────────────────

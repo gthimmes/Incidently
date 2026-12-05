@@ -6,7 +6,7 @@ import { audit } from "@/lib/audit";
 // Issue a fresh set-password link for a teammate (invite, or reset if they
 // already have a password). Any earlier unused link stops working.
 export const POST = route<{ id: string }>("admin", async ({ params, user }) => {
-  const target = await prisma.user.findUniqueOrThrow({ where: { id: params.id } });
+  const target = await prisma.user.findUniqueOrThrow({ where: { id: params.id }, omit: { passwordHash: false } });
   if (!target.active) throw badRequest("reactivate this user first");
   const purpose = target.passwordHash ? "reset" : "invite";
   const result = await issuePasswordLink(target.id, purpose);

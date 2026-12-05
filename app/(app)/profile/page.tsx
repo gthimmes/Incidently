@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {
   const me = await requireUser();
-  const row = await prisma.user.findUniqueOrThrow({ where: { id: me.id } });
+  const row = await prisma.user.findUniqueOrThrow({ where: { id: me.id }, omit: { passwordHash: false } });
   return (
     <div className="space-y-5 animate-in max-w-2xl">
       <header>

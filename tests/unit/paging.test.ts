@@ -162,8 +162,10 @@ describe("escalation policy", () => {
     process.env.APP_URL = "https://incidents.example.com/";
     const { service } = await world();
     const incident = await actions.declareIncident({ title: "Down", severity: "sev1", serviceId: service.id });
-    const page = await prisma.page.findFirstOrThrow({ where: { incidentId: incident.id } });
+    const page = await prisma.page.findFirstOrThrow({ where: { incidentId: incident.id }, omit: { ackToken: false } });
     expect(page.ackToken).toBeTruthy();
+    // ordinary reads (what the incident room sends to browsers) do not include it
+    expect((await prisma.page.findFirstOrThrow({ where: { incidentId: incident.id } })).ackToken).toBeUndefined();
     const sms = await prisma.notification.findFirstOrThrow({ where: { pageId: page.id, channel: "sms" } });
     expect(sms.body).toContain(`https://incidents.example.com/ack/${page.ackToken}`);
     expect(sms.body).toContain("Reply ACK");

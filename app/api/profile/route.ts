@@ -27,7 +27,7 @@ export const PATCH = route("observer", async ({ req, user }) => {
 
   let passwordChanged = false;
   if (body.newPassword !== undefined) {
-    const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, omit: { passwordHash: false } });
     // someone with an existing password must prove they know it
     if (row.passwordHash && !(await verifyPassword(String(body.currentPassword ?? ""), row.passwordHash))) {
       throw new ApiError(403, "Current password is incorrect");

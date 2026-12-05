@@ -87,7 +87,7 @@ describe("sessions", () => {
   it("resolves a token to its user and stores only a hash", async () => {
     const user = await makeUser();
     const { token } = await auth.createSession(user.id, "vitest");
-    const row = await prisma.session.findFirstOrThrow();
+    const row = await prisma.session.findFirstOrThrow({ omit: { tokenHash: false } });
     expect(row.tokenHash).not.toBe(token);
     expect(row.tokenHash).toHaveLength(64);
 
@@ -161,6 +161,33 @@ describe("login throttling", () => {
     for (let i = 0; i < 8; i++) auth.recordLoginFailure(key);
     auth.clearLoginFailures(key);
     expect(auth.loginBlocked(key)).toBe(false);
+  });
+});
+
+describe("secrets stay server-side", () => {
+  it("query results leave out hashes and tokens unless asked for by name", async () => {
+    const user = await makeUser();
+    await auth.createSession(user.id);
+    await auth.createPasswordToken(user.id, "reset");
+
+    const plain = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(plain.passwordHash).toBeUndefined();
+    expect("passwordHash" in plain).toBe(false);
+    // relations too: this is the shape pages pass to browser components
+    const viaRelation = await prisma.session.findFirstOrThrow({ include: { user: true } });
+    expect(viaRelation.tokenHash).toBeUndefined();
+    expect(viaRelation.user.passwordHash).toBeUndefined();
+    expect((await prisma.passwordToken.findFirstOrThrow()).tokenHash).toBeUndefined();
+
+    const asked = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, omit: { passwordHash: false } });
+    expect(asked.passwordHash).toMatch(/^scrypt\$/);
+  });
+
+  it("a successful login does not return the hash either", async () => {
+    await makeUser();
+    const user = await auth.authenticate("ada@test.dev", "correct horse battery");
+    expect(user).not.toBeNull();
+    expect("passwordHash" in user).toBe(false);
   });
 });
 

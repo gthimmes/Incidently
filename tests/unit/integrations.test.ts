@@ -71,7 +71,7 @@ async function pagedIncident(severity = "sev1") {
   await prisma.escalationTarget.create({ data: { levelId: level.id, userId: alice.id } });
   const service = await prisma.service.create({ data: { name: "API", slug: "api", tier: 1, escalationPolicyId: policy.id } });
   const incident = await actions.declareIncident({ title: "API down", severity, serviceId: service.id });
-  const page = await prisma.page.findFirstOrThrow({ where: { incidentId: incident.id } });
+  const page = await prisma.page.findFirstOrThrow({ where: { incidentId: incident.id }, omit: { ackToken: false } });
   return { alice, service, incident, page };
 }
 
@@ -330,7 +330,7 @@ describe("Google sign-in", () => {
     const first = await sso.completeGoogleLogin("code-1");
     expect("userId" in first).toBe(true);
     const pat = await prisma.user.findUniqueOrThrow({ where: { email: "pat.person@aiwyn.ai" } });
-    expect(pat).toMatchObject({ role: "admin", name: "Pat Person", passwordHash: null });
+    expect(pat).toMatchObject({ role: "admin", name: "Pat Person" });
     const sent = new URLSearchParams((fetchMock.mock.calls[0] as any)[1].body.toString());
     expect(sent.get("code")).toBe("code-1");
     expect(sent.get("grant_type")).toBe("authorization_code");
